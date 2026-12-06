@@ -6,13 +6,13 @@
 
 **A precision, browser-based CAD editor for racing circuits that speaks one language: the JSON point format.**
 
-[![CI](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/ci.yml)
-[![Deploy](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/deploy-pages.yml/badge.svg?branch=main)](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/tests-43%20passing-brightgreen?style=flat-square)](src)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D22.22.2-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
+[![CI](https://img.shields.io/github/actions/workflow/status/GameDev-Toolkit/track-json-builder/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/ci.yml)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/GameDev-Toolkit/track-json-builder/deploy-pages.yml?branch=main&style=flat-square&label=deploy)](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/deploy-pages.yml)
+[![Tests](https://img.shields.io/badge/tests-43%20passing-brightgreen?style=flat-square)](https://github.com/GameDev-Toolkit/track-json-builder/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache_2.0-38bdf8?style=flat-square)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.22.2-6f7885?style=flat-square)](package.json)
 [![Live demo](https://img.shields.io/badge/live-gamedev--toolkit.github.io-38bdf8?style=flat-square)](https://gamedev-toolkit.github.io/track-json-builder/)
-[![Circuit catalog](https://img.shields.io/badge/catalog-global--motorsport--circuits--json-4f9cf9?style=flat-square)](https://github.com/GameDev-Toolkit/global-motorsport-circuits-json)
+[![Circuit catalog](https://img.shields.io/badge/catalog-global--motorsport--circuits--json-38bdf8?style=flat-square)](https://github.com/GameDev-Toolkit/global-motorsport-circuits-json)
 
 > [!NOTE]
 > This repository is an **application**, not a reusable logging package. The document below therefore follows the requested
