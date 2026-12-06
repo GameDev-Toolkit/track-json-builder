@@ -1,4 +1,8 @@
-# Track JSON Builder
+<h1 align="center">
+  <a href="https://gamedev-toolkit.github.io/track-json-builder/">
+    <img src="assets/banner.svg" width="100%" alt="Track JSON Builder — a browser CAD editor for racing circuits" />
+  </a>
+</h1>
 
 **A precision, browser-based CAD editor for racing circuits that speaks one language: the JSON point format.**
 
@@ -137,6 +141,7 @@ track-json-builder/
 ├── .github/workflows/
 │   ├── ci.yml                     # PR gate: typecheck → tests → build
 │   └── deploy-pages.yml           # main: build, test, publish to GitHub Pages
+├── assets/banner.svg              # Hand-authored README banner (no external fonts)
 ├── index.html                     # SPA shell (CSP is injected at build time)
 ├── package.json                   # scripts, engines >= 22.22.2, Apache-2.0
 ├── tsconfig.json
