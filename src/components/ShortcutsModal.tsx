@@ -1,46 +1,54 @@
 import React, { useEffect } from 'react';
 import { Keyboard, X } from 'lucide-react';
+import { useI18n, type TKey } from '../i18n';
 
 interface ShortcutsModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const GROUPS: { title: string; items: { keys: string; desc: string }[] }[] = [
+interface ShortcutGroup {
+  titleKey: TKey;
+  items: { keysKey: TKey | string; descKey: TKey }[];
+}
+
+const GROUPS: ShortcutGroup[] = [
   {
-    title: 'Инструменты',
+    titleKey: 'shortcuts.tools',
     items: [
-      { keys: 'P', desc: 'Перо / Сплайн Безье (Pen Tool)' },
-      { keys: 'F', desc: 'Свободное рисование (Freehand)' },
-      { keys: 'V', desc: 'Редактирование точек (Node Edit)' },
-      { keys: 'G', desc: 'Привязка к сетке (Snap to Grid)' },
-      { keys: 'R', desc: 'Инвертировать направление трассы' },
+      { keysKey: 'P', descKey: 'shortcuts.pen' },
+      { keysKey: 'F', descKey: 'shortcuts.freehand' },
+      { keysKey: 'V', descKey: 'shortcuts.nodes' },
+      { keysKey: 'G', descKey: 'shortcuts.snap' },
+      { keysKey: 'R', descKey: 'shortcuts.reverse' },
     ],
   },
   {
-    title: 'Камера и навигация',
+    titleKey: 'shortcuts.camera',
     items: [
-      { keys: 'ПКМ + Drag', desc: 'Панорамирование «с захватом» правой кнопкой' },
-      { keys: 'Space + Drag', desc: 'Панорамирование холста' },
-      { keys: 'СКМ + Drag', desc: 'Панорамирование средней кнопкой' },
-      { keys: 'Колесо мыши', desc: 'Зум к положению курсора' },
-      { keys: 'H', desc: 'Центрировать камеру на трассе' },
+      { keysKey: 'key.rmbDrag', descKey: 'shortcuts.panRmb' },
+      { keysKey: 'key.spaceDrag', descKey: 'shortcuts.panSpace' },
+      { keysKey: 'key.mmbDrag', descKey: 'shortcuts.panMmb' },
+      { keysKey: 'key.wheel', descKey: 'shortcuts.zoom' },
+      { keysKey: 'H', descKey: 'shortcuts.fit' },
     ],
   },
   {
-    title: 'Правка и история',
+    titleKey: 'shortcuts.editing',
     items: [
-      { keys: 'Ctrl + Z', desc: 'Отменить действие (Undo)' },
-      { keys: 'Ctrl + Shift + Z', desc: 'Повторить действие (Redo)' },
-      { keys: 'Del / Backspace', desc: 'Удалить выбранный узел / последний узел' },
-      { keys: '2× клик по узлу', desc: 'Переключить угол ↔ плавная дуга' },
-      { keys: 'Alt + Drag ручки', desc: 'Сломать симметрию касательной' },
-      { keys: 'Esc', desc: 'Снять выделение / закрыть окно' },
+      { keysKey: 'Ctrl + Z', descKey: 'shortcuts.undo' },
+      { keysKey: 'Ctrl + Shift + Z', descKey: 'shortcuts.redo' },
+      { keysKey: 'key.del', descKey: 'shortcuts.deleteNode' },
+      { keysKey: 'key.doubleClick', descKey: 'shortcuts.toggleMode' },
+      { keysKey: 'key.altDrag', descKey: 'shortcuts.breakTangent' },
+      { keysKey: 'Esc', descKey: 'shortcuts.escape' },
     ],
   },
 ];
 
 export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose }) => {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -51,6 +59,9 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const label = (key: TKey | string) =>
+    key.includes('.') ? t(key as TKey) : key;
 
   return (
     <div
@@ -63,12 +74,13 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Keyboard className="h-4 w-4 text-sky-400" />
-            <span>Горячие клавиши</span>
+            <span>{t('shortcuts.title')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
+            aria-label={t('common.close')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -76,19 +88,19 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
 
         <div className="max-h-[70vh] overflow-y-auto p-4 space-y-4">
           {GROUPS.map((group) => (
-            <div key={group.title}>
+            <div key={group.titleKey}>
               <h3 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                {group.title}
+                {t(group.titleKey)}
               </h3>
               <div className="space-y-1.5">
                 {group.items.map((item) => (
                   <div
-                    key={item.keys}
+                    key={item.descKey}
                     className="flex items-center justify-between gap-3 rounded-md bg-[#0d111a] px-2.5 py-1.5 border border-slate-800/70"
                   >
-                    <span className="text-xs text-slate-300">{item.desc}</span>
+                    <span className="text-xs text-slate-300">{t(item.descKey)}</span>
                     <kbd className="shrink-0 rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-200">
-                      {item.keys}
+                      {label(item.keysKey)}
                     </kbd>
                   </div>
                 ))}

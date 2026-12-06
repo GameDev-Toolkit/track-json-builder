@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import {
   INDEX_TTL_MS,
   fetchCircuitIndex,
@@ -78,7 +79,7 @@ export function useRemoteCircuits(): UseRemoteCircuitsResult {
       lastFailureRef.current = 0;
     } catch (err) {
       if (!mountedRef.current) return;
-      const message = err instanceof Error ? err.message : 'Не удалось загрузить каталог';
+      const message = err instanceof Error ? err.message : t('net.catalogErrorGeneric');
       lastFailureRef.current = Date.now();
       setError(message);
       if (cached && cached.circuits.length > 0) {
