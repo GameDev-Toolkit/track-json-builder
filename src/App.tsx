@@ -18,6 +18,7 @@ import {
 } from './math/bezier';
 import { generateProceduralTrack, generateTrackName } from './math/generator';
 import { TRACK_PRESETS, type TrackPreset } from './math/presets';
+import { loadRemoteCircuit, type RemoteCircuit } from './math/remotePresets';
 import {
   buildTrackJsonObject,
   formatTrackJson,
@@ -309,6 +310,43 @@ export const App: React.FC = () => {
       });
       setTimeout(() => canvasRef.current?.fitToTrack(nextNodes, preset.closed), 0);
       notify(`Загружен пресет: ${preset.label}`, 'success');
+    },
+    [clearRecentFreehand, history, notify]
+  );
+
+  /**
+   * Pulls a circuit JSON straight from the community GitHub repo and loads it
+   * as an editable document (same smooth import pipeline as the Import dialog).
+   */
+  const handleLoadRemoteCircuit = useCallback(
+    async (circuit: RemoteCircuit): Promise<boolean> => {
+      try {
+        const loaded = await loadRemoteCircuit(circuit);
+        clearRecentFreehand();
+        setSelectedNodeId(null);
+        history.push({
+          nodes: loaded.nodes,
+          closed: loaded.closed,
+          metadata: {
+            name: loaded.metadata.name,
+            disciplines: [...loaded.metadata.disciplines],
+            status: loaded.metadata.status,
+          },
+        });
+        setTool('edit');
+        setTimeout(() => canvasRef.current?.fitToTrack(loaded.nodes, loaded.closed), 0);
+        notify(
+          `С GitHub: ${loaded.metadata.name} · ${loaded.nodes.length} узл. · ~${Math.round(
+            loaded.approxLengthMeters
+          )} м`,
+          'success'
+        );
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить трассу';
+        notify(`Ошибка загрузки трассы: ${message}`, 'warn');
+        return false;
+      }
     },
     [clearRecentFreehand, history, notify]
   );
@@ -800,6 +838,7 @@ export const App: React.FC = () => {
         onFitCamera={() => canvasRef.current?.fitToTrack()}
         onNewTrack={handleNewTrack}
         onLoadPreset={handleLoadPreset}
+        onLoadRemoteCircuit={handleLoadRemoteCircuit}
         onOpenImport={() => {
           setImportInitialText('');
           setImportModalOpen(true);
