@@ -172,6 +172,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
     } | null>(null);
     const spaceHeldRef = useRef(false);
     const [spaceHeld, setSpaceHeld] = useState(false);
+    // True while the canvas is being grabbed with RMB / MMB / Space+LMB (cursor feedback)
+    const [panActive, setPanActive] = useState(false);
     const [isDraggingFile, setIsDraggingFile] = useState(false);
 
     const hoverRef = useRef<RenderHoverState>({
@@ -481,6 +483,10 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
       const onBlur = () => {
         spaceHeldRef.current = false;
         setSpaceHeld(false);
+        if (dragRef.current.type === 'pan') {
+          dragRef.current = { type: 'none' };
+        }
+        setPanActive(false);
       };
 
       window.addEventListener('keydown', onKeyDown);
@@ -639,10 +645,11 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
       const world = screenToWorld(screen, cam, width, height);
       const snapped = getSnappedWorld(world);
 
-      // Middle mouse button or Space+Drag → Pan camera
-      if (e.button === 1 || (e.button === 0 && spaceHeldRef.current)) {
+      // Right / middle mouse button, or Space+Drag → grab and pan the map
+      if (e.button === 2 || e.button === 1 || (e.button === 0 && spaceHeldRef.current)) {
         e.preventDefault();
         dragRef.current = { type: 'pan', startScreen: screen, startCam: { ...cam } };
+        setPanActive(true);
         scheduleDraw();
         return;
       }
@@ -1039,7 +1046,13 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
       const drag = dragRef.current;
       dragRef.current = { type: 'none' };
 
-      if (drag.type === 'pan' || drag.type === 'reference') {
+      if (drag.type === 'pan') {
+        setPanActive(false);
+        scheduleDraw();
+        return;
+      }
+
+      if (drag.type === 'reference') {
         scheduleDraw();
         return;
       }
@@ -1189,8 +1202,10 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
 
     // Dynamic cursor style
     let cursorClass = 'cursor-default';
-    if (spaceHeld || dragRef.current.type === 'pan') {
-      cursorClass = dragRef.current.type === 'pan' ? 'cursor-grabbing' : 'cursor-grab';
+    if (panActive) {
+      cursorClass = 'cursor-grabbing';
+    } else if (spaceHeld) {
+      cursorClass = 'cursor-grab';
     } else if (calibration.active) {
       cursorClass = 'cursor-crosshair';
     } else if (isMovingReference && referenceImage && !referenceImage.locked) {
@@ -1211,13 +1226,13 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
         ? 'Перетаскивайте подложку по холсту · Esc — выход'
         : tool === 'pen'
           ? closed && nodes.length >= 3
-            ? 'Клик по трассе — добавить узел · Drag узла — сдвиг · Space — пан'
+            ? 'Клик по трассе — +узел · Drag узла — сдвиг · ПКМ / Space — пан'
             : nodes.length === 0
               ? 'Кликните в любом месте — точка станет стартом (0, 0) · Drag — дуга'
               : 'Клик — угол · Drag — плавная дуга · Alt — сломать касательную · Клик по S/F — замкнуть'
           : tool === 'freehand'
-            ? 'Зажмите ЛКМ и нарисуйте трассу · Приведите к началу, чтобы замкнуть'
-            : 'Drag — сдвиг · Клик по сегменту — +узел · Двойной клик — угол/дуга · Del — удалить';
+            ? 'Зажмите ЛКМ и нарисуйте трассу · Приведите к началу, чтобы замкнуть · ПКМ — пан'
+            : 'Drag — сдвиг · Клик — +узел · Двойной клик — угол/дуга · ПКМ — пан';
 
     return (
       <div

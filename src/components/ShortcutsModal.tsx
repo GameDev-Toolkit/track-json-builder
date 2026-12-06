@@ -20,6 +20,7 @@ const GROUPS: { title: string; items: { keys: string; desc: string }[] }[] = [
   {
     title: 'Камера и навигация',
     items: [
+      { keys: 'ПКМ + Drag', desc: 'Панорамирование «с захватом» правой кнопкой' },
       { keys: 'Space + Drag', desc: 'Панорамирование холста' },
       { keys: 'СКМ + Drag', desc: 'Панорамирование средней кнопкой' },
       { keys: 'Колесо мыши', desc: 'Зум к положению курсора' },

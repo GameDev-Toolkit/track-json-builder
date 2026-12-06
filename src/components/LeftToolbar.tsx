@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  FolderGit2,
   ImagePlus,
   Lock,
   MousePointer2,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { TRACK_PRESETS, type TrackPreset } from '../math/presets';
+import { CIRCUITS_REPO } from '../math/remotePresets';
 import { dist } from '../math/vector';
 import type {
   AnchorNode,
@@ -783,6 +785,22 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       </span>
                     </button>
                   ))}
+                  <a
+                    href={CIRCUITS_REPO.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-[10.5px] font-medium text-emerald-300 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                    title="Полный каталог готовых трасс в JSON на GitHub"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <FolderGit2 className="h-3 w-3" />
+                      Готовые трассы на GitHub
+                    </span>
+                    <span className="font-mono text-[9px] text-emerald-400/70">↗</span>
+                  </a>
+                  <p className="px-0.5 pt-1 text-[9.5px] leading-snug text-slate-500">
+                    Полный каталог (239+ трасс) подгружается в меню «Трек» → «Каталог с GitHub».
+                  </p>
                 </div>
               </>
             )}
