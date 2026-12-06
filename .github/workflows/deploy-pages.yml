@@ -37,8 +37,37 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Self-heal the Pages source. If the site was ever created with
+      # "Deploy from a branch" (build_type=legacy, source=main /), GitHub
+      # Pages serves the RAW repo files (index.html pointing at
+      # /src/main.tsx, which no browser can run) and that legacy
+      # "pages-build-deployment" races/overwrites this Actions deployment
+      # — the result is a blank white page. Switch the site to
+      # build_type=workflow so only this workflow deploys it.
+      # If the job token is refused (403), the manual one-time fix is:
+      # Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+      - name: Ensure Pages uses GitHub Actions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          repo="${{ github.repository }}"
+          current=$(gh api "repos/${repo}/pages" --jq .build_type 2>/dev/null)
+          echo "Current Pages build_type: ${current:-<none>}"
+          if [ "$current" != "workflow" ]; then
+            if gh api -X PUT "repos/${repo}/pages" -f build_type=workflow; then
+              echo "Switched Pages to GitHub Actions (build_type=workflow)."
+            elif gh api -X POST "repos/${repo}/pages" -f build_type=workflow; then
+              echo "Created Pages site with GitHub Actions (build_type=workflow)."
+            else
+              echo "::warning title=Pages source not switched::Could not switch Pages build_type via API (token lacks permission?). Manual fix: Settings -> Pages -> Source = GitHub Actions, then re-run this workflow."
+            fi
+          fi
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
