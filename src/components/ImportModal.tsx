@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileJson, Upload, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 import {
   importedPointsToNodes,
   parseTrackJsonString,
@@ -25,6 +26,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onClose,
   onConfirmImport,
 }) => {
+  const { t, formatNumber } = useI18n();
   const [text, setText] = useState(initialText);
   const [mode, setMode] = useState<'smooth' | 'exact'>('smooth');
   const [epsilon, setEpsilon] = useState(2.0);
@@ -90,7 +92,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <FileJson className="h-4 w-4 text-sky-400" />
-            <span>Импорт трассы из JSON</span>
+            <span>{t('import.title')}</span>
           </div>
           <button
             type="button"
@@ -105,7 +107,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {/* File upload drop zone */}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-700 bg-[#0d111a] px-3.5 py-2.5">
             <div className="text-xs text-slate-400">
-              Загрузите <span className="font-mono text-slate-200">.json</span> файл или вставьте JSON-код ниже
+              {t('import.hintBefore')} <span className="font-mono text-slate-200">.json</span>{' '}
+              {t('import.hintAfter')}
             </div>
             <button
               type="button"
@@ -113,7 +116,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               className="flex shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 transition-colors cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5 text-sky-400" />
-              Выбрать файл
+              {t('import.chooseFile')}
             </button>
             <input
               ref={fileInputRef}
@@ -140,7 +143,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <div className="rounded-lg border border-slate-800 bg-[#0d111a] p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-200">
-                Преобразование точек в редактор
+                {t('import.convert')}
               </span>
               <div className="inline-flex rounded-md border border-slate-700/80 bg-[#090c12] p-0.5 text-[11px]">
                 <button
@@ -152,7 +155,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Сплайн Безье
+                  {t('import.smooth')}
                 </button>
                 <button
                   type="button"
@@ -163,7 +166,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Точные вершины
+                  {t('import.exact')}
                 </button>
               </div>
             </div>
@@ -171,8 +174,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             {mode === 'smooth' && (
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">Упрощение RDP (точность подгонки)</span>
-                  <span className="font-mono text-slate-200 tabular-nums">{epsilon.toFixed(1)} м</span>
+                  <span className="text-slate-400">{t('import.rdp')}</span>
+                  <span className="font-mono text-slate-200 tabular-nums">{epsilon.toFixed(1)} {t('common.m')}</span>
                 </div>
                 <input
                   type="range"
@@ -184,7 +187,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   className="cad-slider"
                 />
                 <p className="mt-1 text-[10px] text-slate-500">
-                  Плотный массив точек упрощается в удобные опорные узлы Безье с минимальным отклонением.
+                  {t('import.rdpHint')}
                 </p>
               </div>
             )}
@@ -204,13 +207,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                 <span>{parsedResult.data.metadata.name}</span>
                 <span className="ml-auto font-mono text-[10px] text-emerald-300/80">
-                  {parsedResult.data.detectedClosed ? 'Замкнутая' : 'Незамкнутая'}
+                  {parsedResult.data.detectedClosed ? t('import.closed') : t('import.open')}
                 </span>
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 tabular-nums">
-                <span>Входных точек: {parsedResult.data.rawPoints.length}</span>
-                <span>Узлов в редакторе: {previewNodeCount}</span>
-                <span>Длина: ~{Math.round(parsedResult.data.approxLengthMeters)} м</span>
+                <span>{t('import.inPoints', { count: parsedResult.data.rawPoints.length })}</span>
+                <span>{t('import.outNodes', { count: previewNodeCount })}</span>
+                <span>{t('import.length', { meters: formatNumber(Math.round(parsedResult.data.approxLengthMeters)) })}</span>
               </div>
               {parsedResult.data.warnings.length > 0 && (
                 <ul className="list-disc pl-4 text-[10.5px] text-amber-300/90 space-y-0.5 pt-0.5">
@@ -229,7 +232,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             onClick={onClose}
             className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
           >
-            Отмена
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -239,7 +242,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             }}
             className="rounded-md bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
           >
-            Импортировать трассу
+            {t('import.confirm')}
           </button>
         </div>
       </div>

@@ -6,7 +6,10 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { TrackCanvas, type TrackCanvasHandle } from './components/TrackCanvas';
+import { loadStoredDocument, useDocumentAutosave } from './hooks/useDocumentAutosave';
 import { useHistory } from './hooks/useHistory';
+import { useSavedPresets, type SavedPreset } from './hooks/useSavedPresets';
+import { t, useI18n } from './i18n';
 import {
   catmullRomToBezierNodes,
   computeSmoothHandlesForVertex,
@@ -17,7 +20,6 @@ import {
   setStartNode,
 } from './math/bezier';
 import { generateProceduralTrack, generateTrackName } from './math/generator';
-import { TRACK_PRESETS, type TrackPreset } from './math/presets';
 import { loadRemoteCircuit, type RemoteCircuit } from './math/remotePresets';
 import {
   buildTrackJsonObject,
@@ -44,27 +46,34 @@ import type {
 } from './types/track';
 
 function createInitialDocument(): TrackDocument {
-  const defaultPreset = TRACK_PRESETS[0];
+  // Restore the work in progress, otherwise start from a clean canvas:
+  // there are no built-in circuits any more, the user's own saved presets
+  // live in the "Track" menu.
+  const stored = loadStoredDocument();
+  if (stored) return stored;
   return {
-    nodes: defaultPreset.buildNodes(),
-    closed: defaultPreset.closed,
+    nodes: [],
+    closed: false,
     metadata: {
-      name: defaultPreset.metadata.name,
-      disciplines: [...defaultPreset.metadata.disciplines],
-      status: defaultPreset.metadata.status,
+      name: t('app.defaultTrackName'),
+      disciplines: ['f1'],
+      status: 'proposed',
     },
   };
 }
 
 export const App: React.FC = () => {
+  const { t } = useI18n();
   const history = useHistory<TrackDocument>(createInitialDocument);
   const doc = history.present;
+  const { presets: savedPresets, savePreset, deletePreset } = useSavedPresets();
+  useDocumentAutosave(doc);
 
   // Live draft nodes during smooth 60 FPS canvas drag (syncs telemetry/JSON cleanly without polluting history)
   const [liveNodes, setLiveNodes] = useState<AnchorNode[] | null>(null);
   const activeNodes = liveNodes ?? doc.nodes;
 
-  const [tool, setTool] = useState<ToolMode>('edit');
+  const [tool, setTool] = useState<ToolMode>('pen');
   const [activeDrawer, setActiveDrawer] = useState<LeftDrawerTab>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [snapToGrid, setSnapToGrid] = useState(false);
@@ -251,12 +260,12 @@ export const App: React.FC = () => {
     clearRecentFreehand();
     const reversed = reverseTrackNodes(doc.nodes, doc.closed);
     history.push((prev) => ({ ...prev, nodes: reversed }));
-    notify('Направление движения инвертировано', 'info');
+    notify(t('toast.reversed'), 'info');
   }, [clearRecentFreehand, doc.closed, doc.nodes, history, notify]);
 
   const handleToggleClosed = useCallback(() => {
     if (!doc.closed && doc.nodes.length < 3) {
-      notify('Для замыкания нужно минимум 3 опорных узла', 'warn');
+      notify(t('toast.needThreeNodes'), 'warn');
       return;
     }
     clearRecentFreehand();
@@ -273,7 +282,7 @@ export const App: React.FC = () => {
       closed: false,
     }));
     canvasRef.current?.centerOnOrigin();
-    notify('Холст очищен — кликните, чтобы поставить старт (0, 0)', 'info');
+    notify(t('toast.canvasCleared'), 'info');
   }, [clearRecentFreehand, history, notify]);
 
   const handleNewTrack = useCallback(() => {
@@ -291,14 +300,18 @@ export const App: React.FC = () => {
       },
     });
     canvasRef.current?.fitToTrack([], false);
-    notify('Создан новый пустой трек', 'info');
+    notify(t('toast.newTrack'), 'info');
   }, [clearRecentFreehand, history, notify]);
 
-  const handleLoadPreset = useCallback(
-    (preset: TrackPreset) => {
+  const handleLoadSavedPreset = useCallback(
+    (preset: SavedPreset) => {
       clearRecentFreehand();
       setSelectedNodeId(null);
-      const nextNodes = preset.buildNodes();
+      const nextNodes = preset.nodes.map((node) => ({
+        ...node,
+        handleIn: { ...node.handleIn },
+        handleOut: { ...node.handleOut },
+      }));
       history.push({
         nodes: nextNodes,
         closed: preset.closed,
@@ -309,9 +322,39 @@ export const App: React.FC = () => {
         },
       });
       setTimeout(() => canvasRef.current?.fitToTrack(nextNodes, preset.closed), 0);
-      notify(`Загружен пресет: ${preset.label}`, 'success');
+      notify(t('toast.presetLoaded', { name: preset.name }), 'success');
     },
-    [clearRecentFreehand, history, notify]
+    [clearRecentFreehand, history, notify, t]
+  );
+
+  const handleSavePreset = useCallback(() => {
+    if (doc.nodes.length === 0) {
+      notify(t('toast.presetEmpty'), 'warn');
+      return;
+    }
+    const { result, name } = savePreset({
+      metadata: doc.metadata,
+      nodes: doc.nodes,
+      closed: doc.closed,
+      lengthMeters: stats.lengthMeters,
+    });
+    if (result === 'skipped') {
+      notify(t('toast.presetEmpty'), 'warn');
+      return;
+    }
+    notify(
+      t(result === 'created' ? 'toast.presetSaved' : 'toast.presetUpdated', { name }),
+      'success'
+    );
+  }, [doc.closed, doc.metadata, doc.nodes, notify, savePreset, stats.lengthMeters, t]);
+
+  const handleDeletePreset = useCallback(
+    (id: string) => {
+      const target = savedPresets.find((preset) => preset.id === id);
+      deletePreset(id);
+      if (target) notify(t('toast.presetDeleted', { name: target.name }), 'info');
+    },
+    [deletePreset, notify, savedPresets, t]
   );
 
   /**
@@ -336,15 +379,17 @@ export const App: React.FC = () => {
         setTool('edit');
         setTimeout(() => canvasRef.current?.fitToTrack(loaded.nodes, loaded.closed), 0);
         notify(
-          `С GitHub: ${loaded.metadata.name} · ${loaded.nodes.length} узл. · ~${Math.round(
-            loaded.approxLengthMeters
-          )} м`,
+          t('toast.remoteLoaded', {
+            name: loaded.metadata.name,
+            nodes: loaded.nodes.length,
+            meters: Math.round(loaded.approxLengthMeters),
+          }),
           'success'
         );
         return true;
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Не удалось загрузить трассу';
-        notify(`Ошибка загрузки трассы: ${message}`, 'warn');
+        const message = err instanceof Error ? err.message : t('toast.remoteErrorGeneric');
+        notify(t('toast.remoteError', { error: message }), 'warn');
         return false;
       }
     },
@@ -378,7 +423,7 @@ export const App: React.FC = () => {
         rebased.length > 0 ? rebased[Math.min(idx, rebased.length - 1)].id : null;
       setSelectedNodeId(nextSelected);
       history.push((prev) => ({ ...prev, nodes: rebased, closed: nextClosed }));
-      notify('Опорный узел удалён', 'info');
+      notify(t('toast.nodeDeleted'), 'info');
     },
     [clearRecentFreehand, doc.closed, doc.nodes, handleShiftReference, history, notify]
   );
@@ -453,7 +498,7 @@ export const App: React.FC = () => {
       handleShiftReference(delta.x, delta.y);
       history.push((prev) => ({ ...prev, nodes: rotated }));
       setTimeout(() => canvasRef.current?.fitToTrack(rotated, true), 0);
-      notify('Точка старта/финиша перенесена в (0.0, 0.0)', 'success');
+      notify(t('toast.startMoved'), 'success');
     },
     [clearRecentFreehand, doc.closed, doc.nodes, handleShiftReference, history, notify]
   );
@@ -465,7 +510,7 @@ export const App: React.FC = () => {
     const smoothed = catmullRomToBezierNodes(pts, doc.closed, 0.33);
     setSelectedNodeId(null);
     history.push((prev) => ({ ...prev, nodes: smoothed }));
-    notify('Все углы сглажены сплайном Catmull-Rom', 'success');
+    notify(t('toast.smoothed'), 'success');
   }, [clearRecentFreehand, doc.closed, doc.nodes, history, notify]);
 
   const handleScaleTrackToLength = useCallback(
@@ -475,7 +520,7 @@ export const App: React.FC = () => {
       const scaled = scaleTrackToLength(doc.nodes, doc.closed, meters);
       history.push((prev) => ({ ...prev, nodes: scaled }));
       setTimeout(() => canvasRef.current?.fitToTrack(scaled, doc.closed), 0);
-      notify(`Длина трассы отмасштабирована до ${Math.round(meters)} м`, 'success');
+      notify(t('toast.scaled', { meters: Math.round(meters) }), 'success');
     },
     [clearRecentFreehand, doc.closed, doc.nodes, history, notify]
   );
@@ -537,7 +582,7 @@ export const App: React.FC = () => {
         },
       });
       setTimeout(() => canvasRef.current?.fitToTrack(generatedNodes, true), 0);
-      notify(`Сгенерирована трасса #${nextSeed} (${finalCfg.targetLength} м)`, 'success');
+      notify(t('toast.generated', { seed: nextSeed, length: finalCfg.targetLength }), 'success');
     },
     [clearRecentFreehand, generatorConfig, history, notify]
   );
@@ -573,11 +618,11 @@ export const App: React.FC = () => {
           locked: false,
         });
         setActiveDrawer('reference');
-        notify(`Подложка загружена: ${file.name}`, 'success');
+        notify(t('toast.referenceLoaded', { name: file.name }), 'success');
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        notify('Не удалось прочитать изображение', 'warn');
+        notify(t('toast.referenceError'), 'warn');
       };
       img.src = url;
     },
@@ -592,7 +637,7 @@ export const App: React.FC = () => {
     setReferenceImage(null);
     setIsMovingReference(false);
     setCalibration({ active: false, pointA: null, pointB: null, knownMeters: 500 });
-    notify('Подложка удалена', 'info');
+    notify(t('toast.referenceRemoved'), 'info');
   }, [notify]);
 
   const handleCalibrationPoint = useCallback((worldPt: Vec2) => {
@@ -612,14 +657,14 @@ export const App: React.FC = () => {
       prev ? { ...prev, metersPerPixel: prev.metersPerPixel * factor } : null
     );
     setCalibration((prev) => ({ ...prev, active: false, pointA: null, pointB: null }));
-    notify(`Масштаб откалиброван (×${factor.toFixed(2)})`, 'success');
+    notify(t('toast.calibrated', { factor: factor.toFixed(2) }), 'success');
   }, [calibration, notify, referenceImage]);
 
   // JSON Copy / Download / Import
   const handleCopyJson = useCallback(async (): Promise<boolean> => {
     try {
       await navigator.clipboard.writeText(jsonString);
-      notify('JSON скопирован в буфер обмена', 'success');
+      notify(t('toast.copied'), 'success');
       return true;
     } catch {
       // Fallback textarea copy for restricted iframe contexts
@@ -632,10 +677,10 @@ export const App: React.FC = () => {
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        notify('JSON скопирован в буфер обмена', 'success');
+        notify(t('toast.copied'), 'success');
         return true;
       } catch {
-        notify('Не удалось скопировать JSON', 'warn');
+        notify(t('toast.copyError'), 'warn');
         return false;
       }
     }
@@ -653,7 +698,7 @@ export const App: React.FC = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    notify(`Файл ${filename} сохранён`, 'success');
+    notify(t('toast.fileSaved', { name: filename }), 'success');
   }, [doc.metadata.name, jsonString, notify]);
 
   const handleDropJsonFile = useCallback((file: File) => {
@@ -684,7 +729,7 @@ export const App: React.FC = () => {
       });
       setTool('edit');
       setTimeout(() => canvasRef.current?.fitToTrack(payload.nodes, payload.closed), 0);
-      notify(`Импортировано: ${payload.metadata.name} (${payload.nodes.length} узл.)`, 'success');
+      notify(t('toast.imported', { name: payload.metadata.name, nodes: payload.nodes.length }), 'success');
     },
     [clearRecentFreehand, history, notify]
   );
@@ -740,7 +785,7 @@ export const App: React.FC = () => {
       } else if (key === 'g' || e.code === 'KeyG') {
         e.preventDefault();
         setSnapToGrid((s) => {
-          notify(!s ? 'Привязка к сетке включена' : 'Привязка к сетке выключена', 'info');
+          notify(t(!s ? 'toast.snapOn' : 'toast.snapOff'), 'info');
           return !s;
         });
       } else if (key === 'r' || e.code === 'KeyR') {
@@ -829,7 +874,7 @@ export const App: React.FC = () => {
         snapToGrid={snapToGrid}
         onToggleSnap={() => {
           setSnapToGrid((s) => {
-            notify(!s ? 'Привязка к сетке включена' : 'Привязка к сетке выключена', 'info');
+            notify(t(!s ? 'toast.snapOn' : 'toast.snapOff'), 'info');
             return !s;
           });
         }}
@@ -837,7 +882,10 @@ export const App: React.FC = () => {
         onChangeOverlays={(patch) => setOverlays((prev) => ({ ...prev, ...patch }))}
         onFitCamera={() => canvasRef.current?.fitToTrack()}
         onNewTrack={handleNewTrack}
-        onLoadPreset={handleLoadPreset}
+        savedPresets={savedPresets}
+        onLoadSavedPreset={handleLoadSavedPreset}
+        onSavePreset={handleSavePreset}
+        onDeleteSavedPreset={handleDeletePreset}
         onLoadRemoteCircuit={handleLoadRemoteCircuit}
         onOpenImport={() => {
           setImportInitialText('');
@@ -877,7 +925,10 @@ export const App: React.FC = () => {
             setGeneratorConfig((prev) => ({ ...prev, ...patch }))
           }
           onGenerateTrack={handleGenerateTrack}
-          onLoadPreset={handleLoadPreset}
+          savedPresets={savedPresets}
+          onLoadSavedPreset={handleLoadSavedPreset}
+          onSavePreset={handleSavePreset}
+          onDeleteSavedPreset={handleDeletePreset}
           referenceImage={referenceImage}
           onUploadReferenceFile={(file) => loadReferenceImageFile(file)}
           onUpdateReference={(patch) =>

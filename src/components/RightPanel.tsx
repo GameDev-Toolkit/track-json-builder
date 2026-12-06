@@ -14,6 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 import { formatCoord, toTrackSlug } from '../math/serialization';
 import {
   DISCIPLINE_PRESETS,
@@ -52,10 +53,6 @@ function formatBytes(str: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-function formatMeters(m: number): string {
-  return `${Math.round(m).toLocaleString('ru-RU')} м`;
-}
-
 export const RightPanel: React.FC<RightPanelProps> = ({
   open,
   metadata,
@@ -74,6 +71,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onOpenImport,
   canClose,
 }) => {
+  const { t, formatNumber } = useI18n();
   const [customTag, setCustomTag] = useState('');
   const [copied, setCopied] = useState(false);
   const [expandAllJson, setExpandAllJson] = useState(false);
@@ -81,7 +79,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const fileName = useMemo(() => `${toTrackSlug(metadata.name)}.json`, [metadata.name]);
   const sizeLabel = useMemo(() => formatBytes(jsonString), [jsonString]);
 
-  if (!open) return null;
+  const statusLabel: Record<TrackStatus, string> = {
+    active: t('status.active'),
+    historic: t('status.historic'),
+    proposed: t('status.proposed'),
+    under_construction: t('status.under_construction'),
+  };
 
   const toggleDiscipline = (tag: string) => {
     const exists = metadata.disciplines.includes(tag);
@@ -131,13 +134,27 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const hiddenCount = shouldTruncate ? totalPts - headPoints.length - tailPoints.length : 0;
 
   return (
-    <aside className="fixed right-0 top-11 bottom-0 z-20 flex w-[312px] shrink-0 flex-col border-l border-slate-800/90 bg-[#111620] shadow-2xl lg:static lg:shadow-none">
+    <aside
+      aria-hidden={!open}
+      inert={!open}
+      className={`fixed right-0 top-11 bottom-0 z-20 flex shrink-0 justify-end overflow-hidden border-l bg-[#111620] shadow-2xl transition-[width,opacity,transform] duration-300 ease-in-out lg:static lg:shadow-none ${
+        open
+          ? 'w-[312px] translate-x-0 opacity-100 border-slate-800/90'
+          : 'w-0 translate-x-full opacity-0 border-transparent lg:translate-x-0'
+      }`}
+    >
+      {/* Fixed-width content so nothing reflows while the panel slides */}
+      <div
+        className={`flex h-full w-[312px] shrink-0 flex-col ${
+          open ? '' : 'pointer-events-none'
+        }`}
+      >
       <div className="flex-1 overflow-y-auto divide-y divide-slate-800/90">
         {/* 1. METADATA */}
         <section className="p-3 space-y-2.5">
           <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
             <Tag className="h-3.5 w-3.5 text-sky-400" />
-            <span>Свойства трассы</span>
+            <span>{t('panel.title')}</span>
           </div>
 
           {/* name */}
@@ -146,7 +163,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               htmlFor="track-name-input"
               className="flex items-center justify-between text-[11px] text-slate-400 mb-1"
             >
-              <span>Название</span>
+              <span>{t('panel.name')}</span>
               <span className="font-mono text-[9.5px] text-slate-600">name</span>
             </label>
             <input
@@ -162,7 +179,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {/* disciplines */}
           <div>
             <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-              <span>Дисциплины</span>
+              <span>{t('panel.disciplines')}</span>
               <span className="font-mono text-[9.5px] text-slate-600">disciplines[]</span>
             </div>
             <div className="flex flex-wrap gap-1">
@@ -194,7 +211,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     type="button"
                     onClick={() => toggleDiscipline(tag)}
                     className="text-emerald-300/70 hover:text-emerald-100 cursor-pointer"
-                    aria-label={`Удалить тег ${tag}`}
+                    aria-label={t('panel.removeTag', { tag })}
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
@@ -213,7 +230,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     addCustomDiscipline();
                   }
                 }}
-                placeholder="+ свой тег (напр. rally, nascar)"
+                placeholder={t('panel.customTag')}
                 className="flex-1 rounded-md border border-slate-800 bg-[#0b0f17] px-2 py-1 font-mono text-[10.5px] text-slate-200 placeholder:text-slate-600 focus:border-sky-500/70 focus:outline-none"
               />
               <button
@@ -221,8 +238,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 onClick={addCustomDiscipline}
                 disabled={!customTag.trim()}
                 className="flex items-center justify-center rounded-md border border-slate-700 bg-slate-800 px-2 text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                title="Добавить дисциплину"
-                aria-label="Добавить дисциплину"
+                title={t('panel.addDiscipline')}
+                aria-label={t('panel.addDiscipline')}
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -235,7 +252,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               htmlFor="track-status-select"
               className="flex items-center justify-between text-[11px] text-slate-400 mb-1"
             >
-              <span>Статус</span>
+              <span>{t('panel.status')}</span>
               <span className="font-mono text-[9.5px] text-slate-600">status</span>
             </label>
             <select
@@ -246,7 +263,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             >
               {TRACK_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value} className="bg-[#111620]">
-                  {opt.label}
+                  {statusLabel[opt.value]}
                 </option>
               ))}
             </select>
@@ -258,7 +275,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
               <SlidersHorizontal className="h-3.5 w-3.5 text-sky-400" />
-              <span>Дискретизация</span>
+              <span>{t('panel.sampling')}</span>
             </div>
             <div className="inline-flex rounded-md border border-slate-800 bg-[#0b0f17] p-0.5 text-[10px]">
               <button
@@ -270,7 +287,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Шаг (м)
+                {t('panel.stepMode')}
               </button>
               <button
                 type="button"
@@ -281,7 +298,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Точки
+                {t('panel.countMode')}
               </button>
             </div>
           </div>
@@ -289,9 +306,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {sampling.mode === 'step' ? (
             <div>
               <div className="flex items-center justify-between text-[11px] mb-1">
-                <span className="text-slate-400">Плотность (шаг дуги)</span>
+                <span className="text-slate-400">{t('panel.density')}</span>
                 <span className="font-mono font-semibold text-sky-300 tabular-nums">
-                  {sampling.stepMeters} м
+                  {sampling.stepMeters} {t('common.m')}
                 </span>
               </div>
               <input
@@ -317,7 +334,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         : 'border-slate-800 bg-[#0b0f17] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {m}м
+                    {m}{t('common.m')}
                   </button>
                 ))}
               </div>
@@ -325,7 +342,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           ) : (
             <div>
               <div className="flex items-center justify-between text-[11px] mb-1">
-                <span className="text-slate-400">Количество точек на круг</span>
+                <span className="text-slate-400">{t('panel.pointsPerLap')}</span>
                 <span className="font-mono font-semibold text-sky-300 tabular-nums">
                   {sampling.targetCount}
                 </span>
@@ -363,7 +380,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {/* Loop & Closing Point switches */}
           <div className="space-y-1.5 pt-1">
             <label className="flex items-center justify-between gap-2 text-[11.5px] text-slate-200 cursor-pointer">
-              <span>Замкнуть трассу (контур)</span>
+              <span>{t('panel.closedTrack')}</span>
               <button
                 type="button"
                 role="switch"
@@ -386,10 +403,10 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               className={`flex items-center justify-between gap-2 text-[11.5px] cursor-pointer ${
                 closed ? 'text-slate-200' : 'text-slate-500'
               }`}
-              title="Добавить последнюю точку {x: 0.0, y: 0.0} в массив points"
+              title={t('panel.closingPointTitle')}
             >
               <span className="leading-tight">
-                Add closing point{' '}
+                {t('panel.addClosingPoint')}{' '}
                 <span className="font-mono text-[10px] text-slate-500">(0.0, 0.0)</span>
               </span>
               <button
@@ -416,8 +433,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {/* Visual track ribbon width */}
           <div className="pt-0.5">
             <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-slate-400">Ширина полотна (виз.)</span>
-              <span className="font-mono text-slate-300 tabular-nums">{trackWidthMeters} м</span>
+              <span className="text-slate-400">{t('panel.trackWidth')}</span>
+              <span className="font-mono text-slate-300 tabular-nums">{trackWidthMeters} {t('common.m')}</span>
             </div>
             <input
               type="range"
@@ -435,48 +452,48 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         <section className="p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
             <Activity className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Телеметрия трассы</span>
+            <span>{t('panel.telemetry')}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
             <div className="rounded-lg border border-slate-800/90 bg-[#0b0f17] px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">Длина круга</div>
+              <div className="text-[10px] text-slate-500">{t('panel.length')}</div>
               <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100 tabular-nums">
                 {stats.lengthMeters >= 1000
-                  ? `${(stats.lengthMeters / 1000).toFixed(2)} км`
-                  : `${Math.round(stats.lengthMeters)} м`}
+                  ? `${(stats.lengthMeters / 1000).toFixed(2)} ${t('common.km')}`
+                  : `${formatNumber(Math.round(stats.lengthMeters))} ${t('common.m')}`}
               </div>
               <div className="font-mono text-[9.5px] text-slate-500 tabular-nums">
-                {formatMeters(stats.lengthMeters)}
+                {`${formatNumber(Math.round(stats.lengthMeters))} ${t('common.m')}`}
               </div>
             </div>
 
             <div className="rounded-lg border border-slate-800/90 bg-[#0b0f17] px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">Точек в JSON</div>
+              <div className="text-[10px] text-slate-500">{t('panel.jsonPoints')}</div>
               <div className="mt-0.5 font-mono text-sm font-semibold text-sky-300 tabular-nums">
                 {stats.pointCount}
               </div>
               <div className="font-mono text-[9.5px] text-slate-500 tabular-nums">
-                {stats.nodeCount} опорн. узл.
+                {t('panel.nodeCount', { count: stats.nodeCount })}
               </div>
             </div>
 
             <div className="rounded-lg border border-slate-800/90 bg-[#0b0f17] px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">Габариты (W × H)</div>
+              <div className="text-[10px] text-slate-500">{t('panel.bbox')}</div>
               <div className="mt-0.5 font-mono text-[11.5px] font-semibold text-slate-200 tabular-nums leading-snug">
-                {Math.round(stats.widthMeters)} × {Math.round(stats.heightMeters)} м
+                {formatNumber(Math.round(stats.widthMeters))} × {formatNumber(Math.round(stats.heightMeters))} {t('common.m')}
               </div>
             </div>
 
             <div className="rounded-lg border border-slate-800/90 bg-[#0b0f17] px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">Мин. радиус</div>
+              <div className="text-[10px] text-slate-500">{t('panel.minRadius')}</div>
               <div className="mt-0.5 font-mono text-[11.5px] font-semibold text-slate-200 tabular-nums leading-snug">
                 {stats.minRadiusMeters !== null
-                  ? `${Math.round(stats.minRadiusMeters)} м`
+                  ? `${formatNumber(Math.round(stats.minRadiusMeters))} ${t('common.m')}`
                   : '—'}
                 {stats.sharpCorners > 0 && (
                   <span className="ml-1 text-[9.5px] font-normal text-amber-400">
-                    ({stats.sharpCorners} шп.)
+                    {t('panel.sharpCorners', { count: stats.sharpCorners })}
                   </span>
                 )}
               </div>
@@ -487,7 +504,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-200">
               <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
               <span>
-                Самопересечение полотна ({stats.intersectionPoints.length}) — отмечено на холсте
+                {t('panel.intersections', { count: stats.intersectionPoints.length })}
               </span>
             </div>
           )}
@@ -498,7 +515,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
               <FileCode2 className="h-3.5 w-3.5 text-sky-400" />
-              <span>JSON Превью</span>
+              <span>{t('panel.jsonPreview')}</span>
             </div>
             <span className="font-mono text-[9.5px] text-slate-500 tabular-nums">
               {sizeLabel}
@@ -583,7 +600,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[9.5px] text-sky-300 hover:bg-slate-800 cursor-pointer"
                 >
                   <ChevronDown className="h-2.5 w-2.5" />
-                  ещё {hiddenCount} точек (показать все)
+                  {t('panel.morePoints', { count: hiddenCount })}
                 </button>
               </div>
             )}
@@ -617,7 +634,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:bg-slate-800 cursor-pointer"
                 >
                   <ChevronUp className="h-2.5 w-2.5" />
-                  Свернуть превью
+                  {t('panel.collapsePreview')}
                 </button>
               </div>
             )}
@@ -647,12 +664,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  Скопировано
+                  {t('panel.copied')}
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5 text-slate-400" />
-                  Копировать
+                  {t('panel.copy')}
                 </>
               )}
             </button>
@@ -664,7 +681,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               className="flex items-center justify-center gap-1.5 rounded-md bg-sky-500 py-1.5 px-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 active:bg-sky-600 disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               <Download className="h-3.5 w-3.5" />
-              Скачать .json
+              {t('panel.download')}
             </button>
           </div>
 
@@ -674,9 +691,10 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-800 bg-[#0b0f17] py-1.5 px-2 text-xs font-medium text-slate-300 hover:border-slate-700 hover:bg-slate-800/70 hover:text-slate-100 transition-colors cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5 text-slate-400" />
-            Импортировать JSON
+            {t('panel.import')}
           </button>
         </section>
+      </div>
       </div>
     </aside>
   );

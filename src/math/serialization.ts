@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { AnchorNode, TrackJson, TrackMetadata, TrackStatus, Vec2 } from '../types/track';
 import {
   catmullRomToBezierNodes,
@@ -169,12 +170,12 @@ export function parseTrackJsonString(input: string):
   try {
     raw = JSON.parse(input);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Синтаксическая ошибка JSON';
-    return { ok: false, error: `Невалидный JSON: ${msg}` };
+    const msg = err instanceof Error ? err.message : t('err.jsonSyntaxShort');
+    return { ok: false, error: t('err.jsonSyntax', { message: msg }) };
   }
 
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: 'Корневой элемент должен быть JSON-объектом { ... }.' };
+    return { ok: false, error: t('err.rootObject') };
   }
 
   const obj = raw as Record<string, unknown>;
@@ -183,9 +184,9 @@ export function parseTrackJsonString(input: string):
   const name =
     typeof obj.name === 'string' && obj.name.trim().length > 0
       ? obj.name.trim()
-      : 'Imported Circuit';
+      : t('err.defaultName');
   if (typeof obj.name !== 'string') {
-    warnings.push('Поле "name" отсутствует — установлено значение по умолчанию.');
+    warnings.push(t('err.nameFallback'));
   }
 
   let disciplines: string[] = [];
@@ -194,7 +195,7 @@ export function parseTrackJsonString(input: string):
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       .map((item) => item.trim());
   } else {
-    warnings.push('Поле "disciplines" отсутствует — задано ["f1"].');
+    warnings.push(t('err.disciplinesFallback'));
     disciplines = ['f1'];
   }
 
@@ -202,11 +203,11 @@ export function parseTrackJsonString(input: string):
   if (typeof obj.status === 'string' && VALID_STATUSES.includes(obj.status as TrackStatus)) {
     status = obj.status as TrackStatus;
   } else if (obj.status !== undefined) {
-    warnings.push(`Неизвестный status "${String(obj.status)}" — приведён к "active".`);
+    warnings.push(t('err.statusUnknown', { status: String(obj.status) }));
   }
 
   if (!Array.isArray(obj.points)) {
-    return { ok: false, error: 'Отсутствует обязательный массив "points".' };
+    return { ok: false, error: t('err.pointsMissing') };
   }
 
   const parsedPoints: Vec2[] = [];
@@ -222,21 +223,21 @@ export function parseTrackJsonString(input: string):
     ) {
       return {
         ok: false,
-        error: `Некорректная точка points[${i}]: ожидается объект {"x": number, "y": number}.`,
+        error: t('err.pointInvalid', { index: i }),
       };
     }
     parsedPoints.push({ x: p.x, y: p.y });
   }
 
   if (parsedPoints.length < 2) {
-    return { ok: false, error: 'Массив "points" должен содержать минимум 2 точки.' };
+    return { ok: false, error: t('err.minPoints') };
   }
 
   // Rebase relative to first point if non-zero
   const origin = parsedPoints[0];
   if (Math.abs(origin.x) > 1e-4 || Math.abs(origin.y) > 1e-4) {
     warnings.push(
-      `Первая точка (${round2(origin.x)}, ${round2(origin.y)}) перенесена в (0.0, 0.0).`
+      t('err.originMoved', { x: round2(origin.x), y: round2(origin.y) })
     );
   }
   const rebased = parsedPoints.map((p, idx) =>

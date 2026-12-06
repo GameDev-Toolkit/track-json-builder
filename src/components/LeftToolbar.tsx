@@ -18,12 +18,14 @@ import {
   Scale,
   Sparkles,
   Spline,
+  Save,
   Trash2,
   Unlock,
   Upload,
   X,
 } from 'lucide-react';
-import { TRACK_PRESETS, type TrackPreset } from '../math/presets';
+import type { SavedPreset } from '../hooks/useSavedPresets';
+import { useI18n, type TKey } from '../i18n';
 import { CIRCUITS_REPO } from '../math/remotePresets';
 import { dist } from '../math/vector';
 import type {
@@ -65,7 +67,10 @@ interface LeftToolbarProps {
   generatorConfig: GeneratorConfig;
   onChangeGeneratorConfig: (patch: Partial<GeneratorConfig>) => void;
   onGenerateTrack: (randomizeSeed?: boolean, overrideCfg?: GeneratorConfig) => void;
-  onLoadPreset: (preset: TrackPreset) => void;
+  savedPresets: SavedPreset[];
+  onLoadSavedPreset: (preset: SavedPreset) => void;
+  onSavePreset: () => void;
+  onDeleteSavedPreset: (id: string) => void;
   // Reference Image Overlay
   referenceImage: ReferenceImage | null;
   onUploadReferenceFile: (file: File) => void;
@@ -80,11 +85,11 @@ interface LeftToolbarProps {
   onApplyCalibration: () => void;
 }
 
-const GENERATOR_STYLES: { id: GeneratorStyle; label: string }[] = [
-  { id: 'gp', label: 'Гран-при' },
-  { id: 'technical', label: 'Техничная' },
-  { id: 'highspeed', label: 'Скоростная' },
-  { id: 'street', label: 'Городская' },
+const GENERATOR_STYLES: { id: GeneratorStyle; labelKey: TKey }[] = [
+  { id: 'gp', labelKey: 'gen.gp' },
+  { id: 'technical', labelKey: 'gen.technical' },
+  { id: 'highspeed', labelKey: 'gen.highspeed' },
+  { id: 'street', labelKey: 'gen.street' },
 ];
 
 export const LeftToolbar: React.FC<LeftToolbarProps> = ({
@@ -111,7 +116,10 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   generatorConfig,
   onChangeGeneratorConfig,
   onGenerateTrack,
-  onLoadPreset,
+  savedPresets,
+  onLoadSavedPreset,
+  onSavePreset,
+  onDeleteSavedPreset,
   referenceImage,
   onUploadReferenceFile,
   onUpdateReference,
@@ -124,6 +132,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   onChangeCalibrationMeters,
   onApplyCalibration,
 }) => {
+  const { t, formatNumber } = useI18n();
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [scaleTargetInput, setScaleTargetInput] = useState('5000');
 
@@ -145,7 +154,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   }[] = [
     {
       id: 'pen',
-      label: 'Перо',
+      label: t('rail.pen'),
       shortcut: 'P',
       icon: PenTool,
       isActive: tool === 'pen' && activeDrawer !== 'generator' && activeDrawer !== 'reference',
@@ -156,11 +165,11 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
           onSelectTool('pen', true);
         }
       },
-      title: 'Перо / Сплайн Безье (P) — клик ставит точку, drag вытягивает касательные',
+      title: t('rail.penTitle'),
     },
     {
       id: 'freehand',
-      label: 'Кисть',
+      label: t('rail.freehand'),
       shortcut: 'F',
       icon: Brush,
       isActive: tool === 'freehand' && activeDrawer !== 'generator' && activeDrawer !== 'reference',
@@ -171,11 +180,11 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
           onSelectTool('freehand', true);
         }
       },
-      title: 'Свободное рисование (F) — RDP + сглаживание Чайкина',
+      title: t('rail.freehandTitle'),
     },
     {
       id: 'edit',
-      label: 'Узлы',
+      label: t('rail.nodes'),
       shortcut: 'V',
       icon: MousePointer2,
       isActive: tool === 'edit' && activeDrawer !== 'generator' && activeDrawer !== 'reference',
@@ -186,24 +195,24 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
           onSelectTool('edit', true);
         }
       },
-      title: 'Редактирование точек (V) — сдвиг, добавление на сегмент, удаление, угол/дуга',
+      title: t('rail.nodesTitle'),
     },
     {
       id: 'generator',
-      label: 'Генер.',
+      label: t('rail.generator'),
       icon: Sparkles,
       isActive: activeDrawer === 'generator',
       onClick: () => onToggleDrawer(activeDrawer === 'generator' ? null : 'generator'),
-      title: 'Процедурный генератор случайных гоночных трасс',
+      title: t('rail.generatorTitle'),
     },
     {
       id: 'reference',
-      label: 'Карта',
+      label: t('rail.map'),
       icon: ImagePlus,
       isActive: activeDrawer === 'reference',
       hasBadge: Boolean(referenceImage?.visible),
       onClick: () => onToggleDrawer(activeDrawer === 'reference' ? null : 'reference'),
-      title: 'Подложка (Reference Image Overlay) — PNG / JPG / SVG',
+      title: t('rail.mapTitle'),
     },
   ];
 
@@ -216,7 +225,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
     <aside className="relative z-20 flex h-full shrink-0 select-none">
       {/* Slim 62px Vertical Tool Rail */}
       <nav
-        aria-label="Инструменты редактора"
+        aria-label={t('rail.label')}
         className="flex w-[62px] flex-col items-center gap-1 border-r border-slate-800/90 bg-[#111620] px-1.5 py-2.5"
       >
         {railButtons.slice(0, 3).map((btn) => {
@@ -280,17 +289,17 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
           {/* Drawer Header */}
           <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
             <span className="text-xs font-semibold text-slate-100">
-              {activeDrawer === 'pen' && 'Перо / Сплайн Безье'}
-              {activeDrawer === 'freehand' && 'Свободное рисование'}
-              {activeDrawer === 'edit' && 'Редактирование точек'}
-              {activeDrawer === 'generator' && 'Процедурный генератор'}
-              {activeDrawer === 'reference' && 'Фоновая подложка'}
+              {activeDrawer === 'pen' && t('drawer.pen')}
+              {activeDrawer === 'freehand' && t('drawer.freehand')}
+              {activeDrawer === 'edit' && t('drawer.nodes')}
+              {activeDrawer === 'generator' && t('drawer.generator')}
+              {activeDrawer === 'reference' && t('drawer.reference')}
             </span>
             <button
               type="button"
               onClick={() => onToggleDrawer(null)}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
-              title="Свернуть панель"
+              title={t('drawer.collapse')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -302,22 +311,22 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
               <>
                 <div className="rounded-lg border border-slate-800 bg-[#0d111a] p-2.5 space-y-1.5 text-[11px] text-slate-300 leading-relaxed">
                   <p>
-                    <span className="font-semibold text-sky-300">Клик</span> — добавить угловой узел.
+                    <span className="font-semibold text-sky-300">{t('pen.hintClick')}</span> {t('pen.hintClickText')}
                   </p>
                   <p>
-                    <span className="font-semibold text-sky-300">Клик + Drag</span> — вытянуть касательные для плавной дуги.
+                    <span className="font-semibold text-sky-300">{t('pen.hintDrag')}</span> {t('pen.hintDragText')}
                   </p>
                   <p>
-                    <span className="font-semibold text-sky-300">Alt + Drag</span> — независимая касательная.
+                    <span className="font-semibold text-sky-300">{t('pen.hintAlt')}</span> {t('pen.hintAltText')}
                   </p>
                   <p>
-                    <span className="font-semibold text-emerald-300">Клик по S/F (0,0)</span> — замкнуть круг.
+                    <span className="font-semibold text-emerald-300">{t('pen.hintSf')}</span> {t('pen.hintSfText')}
                   </p>
                 </div>
 
                 {closed && nodes.length >= 3 && (
                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-2 text-[11px] text-emerald-200">
-                    Текущий контур замкнут. Кликните по любому сегменту, чтобы вставить точку, или начните новый контур.
+                    {t('pen.closedNotice')}
                   </div>
                 )}
 
@@ -328,7 +337,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     className="flex items-center justify-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25 transition-colors cursor-pointer"
                   >
                     <PenTool className="h-3 w-3" />
-                    Новый контур
+                    {t('pen.newContour')}
                   </button>
                   <button
                     type="button"
@@ -336,7 +345,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     disabled={nodes.length < 3}
                     className="flex items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
                   >
-                    {closed ? 'Разомкнуть' : 'Замкнуть'}
+                    {closed ? t('pen.unclose') : t('pen.close')}
                   </button>
                 </div>
 
@@ -347,7 +356,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700/80 bg-[#0d111a] px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    Убрать последнюю точку ({nodes.length})
+                    {t('pen.popLast', { count: nodes.length })}
                   </button>
                 )}
 
@@ -358,7 +367,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700/80 bg-[#0d111a] px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 hover:text-sky-200 cursor-pointer"
                   >
                     <Spline className="h-3 w-3" />
-                    Авто-сгладить все углы
+                    {t('pen.smoothAll')}
                   </button>
                 )}
               </>
@@ -368,23 +377,24 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
             {activeDrawer === 'freehand' && (
               <>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Зажмите ЛКМ и нарисуйте трассу одним движением. Автоматически применяются алгоритмы{' '}
-                  <span className="text-slate-200">Рамера–Дугласа–Пекера</span> и{' '}
-                  <span className="text-slate-200">Чайкина</span>.
+                  {t('freehand.introBefore')}{' '}
+                  <span className="text-slate-200">{t('freehand.introRdp')}</span>{' '}
+                  {t('freehand.introAnd')}{' '}
+                  <span className="text-slate-200">{t('freehand.introChaikin')}</span>.
                 </p>
 
                 {hasRecentFreehandStroke && (
                   <div className="rounded-md border border-sky-500/30 bg-sky-950/35 px-2.5 py-1.5 text-[10.5px] text-sky-200">
-                    Живая настройка: двигайте ползунки ниже, чтобы пересчитать только что нарисованный штрих!
+                    {t('freehand.live')}
                   </div>
                 )}
 
                 <div className="space-y-2.5">
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
-                      <span className="text-slate-400">Упрощение RDP (ε)</span>
+                      <span className="text-slate-400">{t('freehand.rdp')}</span>
                       <span className="font-mono text-slate-200 tabular-nums">
-                        {freehandConfig.rdpEpsilon} м
+                        {freehandConfig.rdpEpsilon} {t('common.m')}
                       </span>
                     </div>
                     <input
@@ -402,9 +412,9 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
 
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
-                      <span className="text-slate-400">Сглаживание Чайкина</span>
+                      <span className="text-slate-400">{t('freehand.chaikin')}</span>
                       <span className="font-mono text-slate-200 tabular-nums">
-                        {freehandConfig.chaikinIterations} итер.
+                        {t('freehand.iterations', { count: freehandConfig.chaikinIterations })}
                       </span>
                     </div>
                     <input
@@ -421,7 +431,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                   </div>
 
                   <label className="flex items-center justify-between gap-2 text-[11px] text-slate-200 cursor-pointer pt-0.5">
-                    <span>Подогнать касательные Безье</span>
+                    <span>{t('freehand.fitHandles')}</span>
                     <input
                       type="checkbox"
                       checked={freehandConfig.smoothHandles}
@@ -433,7 +443,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                   </label>
 
                   <label className="flex items-center justify-between gap-2 text-[11px] text-slate-200 cursor-pointer">
-                    <span>Авто-замыкание у старта</span>
+                    <span>{t('freehand.autoClose')}</span>
                     <input
                       type="checkbox"
                       checked={freehandConfig.autoClose}
@@ -454,7 +464,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                   <div className="space-y-2.5 rounded-lg border border-slate-800 bg-[#0d111a] p-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-slate-100">
-                        Узел #{selectedIndex}{' '}
+                        {t('nodes.selected', { index: selectedIndex })}{' '}
                         {selectedIndex === 0 && (
                           <span className="ml-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
                             START
@@ -470,7 +480,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
                         <label className="block text-[10px] font-mono text-rose-300/80 mb-0.5">
-                          X (м)
+                          {t('nodes.x')}
                         </label>
                         <input
                           type="number"
@@ -488,7 +498,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       </div>
                       <div>
                         <label className="block text-[10px] font-mono text-emerald-300/80 mb-0.5">
-                          Y (м)
+                          {t('nodes.y')}
                         </label>
                         <input
                           type="number"
@@ -509,14 +519,14 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     {/* Node curve mode */}
                     <div>
                       <span className="block text-[10px] text-slate-400 mb-1">
-                        Тип вершины (или 2× клик)
+                        {t('nodes.modeTitle')}
                       </span>
                       <div className="grid grid-cols-3 gap-1">
                         {(
                           [
-                            ['corner', 'Угол', CornerDownRight],
-                            ['smooth', 'Дуга', Spline],
-                            ['symmetric', 'Симм.', Move],
+                            ['corner', t('nodes.corner'), CornerDownRight],
+                            ['smooth', t('nodes.smooth'), Spline],
+                            ['symmetric', t('nodes.symmetric'), Move],
                           ] as const
                         ).map(([mode, label, Icon]) => (
                           <button
@@ -542,33 +552,33 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                           type="button"
                           onClick={() => onMakeStartNode(selectedNode.id)}
                           className="flex flex-1 items-center justify-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 py-1.5 text-[10.5px] font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
-                          title="Назначить этот узел точкой старта (0, 0)"
+                          title={t('nodes.makeStartTitle')}
                         >
                           <Flag className="h-3 w-3" />
-                          Старт (0,0)
+                          {t('nodes.makeStart')}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => onDeleteNode(selectedNode.id)}
                         className="flex flex-1 items-center justify-center gap-1 rounded border border-rose-500/35 bg-rose-500/10 py-1.5 text-[10.5px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                        title="Удалить узел (Del)"
+                        title={t('nodes.deleteTitle')}
                       >
                         <Trash2 className="h-3 w-3" />
-                        Удалить
+                        {t('common.delete')}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="rounded-lg border border-slate-800 bg-[#0d111a] p-2.5 text-[11px] text-slate-400 leading-relaxed">
-                    Выберите опорную точку на холсте для точной правки, перетащите сегмент или кликните по кривой, чтобы вставить новый узел.
+                    {t('nodes.emptyHint')}
                   </div>
                 )}
 
                 {/* Track-wide utilities */}
                 <div className="border-t border-slate-800 pt-2.5 space-y-2">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                    Масштаб всей трассы
+                    {t('nodes.scale')}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <div className="relative flex-1">
@@ -583,7 +593,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         className="w-full rounded-md border border-slate-700/80 bg-[#090c12] px-2 py-1 pr-7 font-mono text-[11px] text-slate-100 tabular-nums focus:border-sky-500 focus:outline-none"
                       />
                       <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-500">
-                        м
+                        {t('common.m')}
                       </span>
                     </div>
                     <button
@@ -596,10 +606,10 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         }
                       }}
                       className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-                      title="Пропорционально подогнать длину трассы в метрах"
+                      title={t('nodes.scaleApplyTitle')}
                     >
                       <Scale className="h-3 w-3 text-sky-400" />
-                      Задать
+                      {t('nodes.scaleSet')}
                     </button>
                   </div>
                   <button
@@ -609,7 +619,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700/80 bg-[#0d111a] px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 hover:text-sky-200 disabled:opacity-40 cursor-pointer"
                   >
                     <Spline className="h-3 w-3" />
-                    Сгладить все углы (Catmull-Rom)
+                    {t('nodes.smoothAll')}
                   </button>
                 </div>
               </>
@@ -620,7 +630,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
               <>
                 <div>
                   <span className="block text-[10.5px] text-slate-400 mb-1.5">
-                    Характер автодрома
+                    {t('gen.style')}
                   </span>
                   <div className="grid grid-cols-2 gap-1">
                     {GENERATOR_STYLES.map((st) => (
@@ -638,7 +648,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                             : 'border-slate-800 bg-[#0d111a] text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        {st.label}
+                        {t(st.labelKey)}
                       </button>
                     ))}
                   </div>
@@ -646,7 +656,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Поворотов (опорных)</span>
+                    <span className="text-slate-400">{t('gen.turns')}</span>
                     <span className="font-mono text-slate-100 tabular-nums">
                       {generatorConfig.turns}
                     </span>
@@ -666,7 +676,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Сложность / извилистость</span>
+                    <span className="text-slate-400">{t('gen.complexity')}</span>
                     <span className="font-mono text-slate-100 tabular-nums">
                       {Math.round(generatorConfig.complexity * 100)}%
                     </span>
@@ -686,9 +696,9 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Целевая длина круга</span>
+                    <span className="text-slate-400">{t('gen.targetLength')}</span>
                     <span className="font-mono text-slate-100 tabular-nums">
-                      {generatorConfig.targetLength.toLocaleString('ru-RU')} м
+                      {formatNumber(generatorConfig.targetLength)} {t('common.m')}
                     </span>
                   </div>
                   <input
@@ -714,7 +724,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                             : 'border-slate-800 bg-[#0d111a] text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        {(lenM / 1000).toFixed(1)}к
+                        {formatNumber(lenM / 1000, 1)}k
                       </button>
                     ))}
                   </div>
@@ -722,7 +732,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
 
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    Seed (детерминированный)
+                    {t('gen.seed')}
                   </label>
                   <div className="flex gap-1.5">
                     <input
@@ -740,7 +750,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       type="button"
                       onClick={() => onGenerateTrack(true)}
                       className="flex items-center justify-center rounded-md border border-slate-700 bg-slate-800 px-2.5 text-slate-200 hover:bg-slate-700 hover:text-sky-300 cursor-pointer"
-                      title="Случайный Seed и генерация"
+                      title={t('gen.randomSeed')}
                     >
                       <Dices className="h-3.5 w-3.5" />
                     </button>
@@ -754,52 +764,81 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 transition-colors cursor-pointer shadow-sm shadow-sky-500/20"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    Сгенерировать
+                    {t('gen.generate')}
                   </button>
                   <button
                     type="button"
                     onClick={() => onGenerateTrack(true)}
                     className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-2 text-[11px] font-medium text-slate-200 hover:bg-slate-700 cursor-pointer"
-                    title="Новый случайный трек"
+                    title={t('gen.newTitle')}
                   >
-                    Новый
+                    {t('gen.new')}
                   </button>
                 </div>
 
                 <div className="border-t border-slate-800 pt-2.5 space-y-1">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                    Готовые пресеты
-                  </div>
-                  {TRACK_PRESETS.map((preset) => (
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      {t('gen.presetsTitle')}
+                    </span>
                     <button
-                      key={preset.id}
                       type="button"
-                      onClick={() => onLoadPreset(preset)}
-                      className="flex w-full items-center justify-between rounded-md border border-slate-800/80 bg-[#0d111a] px-2.5 py-1.5 text-left hover:border-slate-700 hover:bg-slate-800/70 transition-colors cursor-pointer"
+                      onClick={onSavePreset}
+                      className="flex items-center gap-1 rounded border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-slate-800 hover:text-sky-300 transition-colors cursor-pointer"
+                      title={t('topbar.saveCurrentHint')}
                     >
-                      <span className="text-[11px] font-medium text-slate-200 truncate">
-                        {preset.label}
-                      </span>
-                      <span className="ml-2 shrink-0 font-mono text-[9.5px] text-slate-500">
-                        {preset.subtitle.split('·')[1]?.trim()}
-                      </span>
+                      <Save className="h-2.5 w-2.5" />
+                      {t('common.save')}
                     </button>
+                  </div>
+                  {savedPresets.length === 0 && (
+                    <p className="px-0.5 pb-1 text-[9.5px] leading-snug text-slate-500">
+                      {t('gen.presetsEmpty')}
+                    </p>
+                  )}
+                  {savedPresets.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className="group flex items-stretch rounded-md border border-slate-800/80 bg-[#0d111a] hover:border-slate-700 hover:bg-slate-800/70 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onLoadSavedPreset(preset)}
+                        className="flex min-w-0 flex-1 items-center justify-between px-2.5 py-1.5 text-left cursor-pointer"
+                      >
+                        <span className="truncate text-[11px] font-medium text-slate-200">
+                          {preset.name}
+                        </span>
+                        <span className="ml-2 shrink-0 font-mono text-[9.5px] text-slate-500">
+                          {t('common.nodesShort')} {preset.nodeCount}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSavedPreset(preset.id)}
+                        className="flex w-6 shrink-0 items-center justify-center text-slate-600 opacity-0 transition-all hover:text-rose-300 group-hover:opacity-100 cursor-pointer"
+                        title={t('presets.delete', { name: preset.name })}
+                        aria-label={t('presets.delete', { name: preset.name })}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   ))}
                   <a
                     href={CIRCUITS_REPO.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-[10.5px] font-medium text-emerald-300 hover:bg-emerald-500/10 transition-colors cursor-pointer"
-                    title="Полный каталог готовых трасс в JSON на GitHub"
+                    title={t('topbar.readyTracksTitle')}
                   >
                     <span className="flex items-center gap-1.5">
                       <FolderGit2 className="h-3 w-3" />
-                      Готовые трассы на GitHub
+                      {t('topbar.catalogFooter')}
                     </span>
                     <span className="font-mono text-[9px] text-emerald-400/70">↗</span>
                   </a>
                   <p className="px-0.5 pt-1 text-[9.5px] leading-snug text-slate-500">
-                    Полный каталог (239+ трасс) подгружается в меню «Трек» → «Каталог с GitHub».
+                    {t('gen.githubHint')}
                   </p>
                 </div>
               </>
@@ -823,7 +862,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                 {!referenceImage ? (
                   <div className="space-y-2.5">
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Загрузите схему или спутниковый снимок автодрома (PNG, JPG, SVG), откалибруйте масштаб под реальные метры и обводите инструментом <span className="text-sky-300">Перо</span>.
+                      {t('ref.introBefore')} <span className="text-sky-300">{t('ref.introTool')}</span>.
                     </p>
                     <button
                       type="button"
@@ -831,9 +870,9 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 bg-[#0d111a] py-6 px-3 text-slate-300 hover:border-sky-500/60 hover:bg-sky-500/5 transition-colors cursor-pointer"
                     >
                       <Upload className="h-5 w-5 text-sky-400" />
-                      <span className="text-xs font-medium">Загрузить изображение</span>
+                      <span className="text-xs font-medium">{t('ref.upload')}</span>
                       <span className="text-[10px] text-slate-500">
-                        или перетащите файл на холст
+                        {t('ref.dropHint')}
                       </span>
                     </button>
                   </div>
@@ -846,8 +885,8 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                           {referenceImage.name}
                         </div>
                         <div className="font-mono text-[9.5px] text-slate-500 tabular-nums">
-                          {referenceImage.naturalWidth}×{referenceImage.naturalHeight} px ·{' '}
-                          {Math.round(referenceImage.naturalWidth * referenceImage.metersPerPixel)} м
+                          {referenceImage.naturalWidth}×{referenceImage.naturalHeight} {t('common.px')} ·{' '}
+                          {formatNumber(Math.round(referenceImage.naturalWidth * referenceImage.metersPerPixel))} {t('common.m')}
                         </div>
                       </div>
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -855,7 +894,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                           type="button"
                           onClick={() => onUpdateReference({ visible: !referenceImage.visible })}
                           className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
-                          title={referenceImage.visible ? 'Скрыть' : 'Показать'}
+                          title={referenceImage.visible ? t('ref.hide') : t('ref.show')}
                         >
                           {referenceImage.visible ? (
                             <Eye className="h-3.5 w-3.5 text-emerald-400" />
@@ -867,7 +906,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                           type="button"
                           onClick={() => onUpdateReference({ locked: !referenceImage.locked })}
                           className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
-                          title={referenceImage.locked ? 'Разблокировать' : 'Заблокировать позицию'}
+                          title={referenceImage.locked ? t('ref.unlock') : t('ref.lock')}
                         >
                           {referenceImage.locked ? (
                             <Lock className="h-3.5 w-3.5 text-amber-400" />
@@ -890,13 +929,13 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       }`}
                     >
                       <Move className="h-3.5 w-3.5" />
-                      {isMovingReference ? 'Завершить перемещение' : 'Двигать на холсте'}
+                      {isMovingReference ? t('ref.finishMove') : t('ref.moveOnCanvas')}
                     </button>
 
                     {/* Opacity */}
                     <div>
                       <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-400">Прозрачность (Opacity)</span>
+                        <span className="text-slate-400">{t('ref.opacity')}</span>
                         <span className="font-mono text-slate-100 tabular-nums">
                           {Math.round(referenceImage.opacity * 100)}%
                         </span>
@@ -917,7 +956,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     {/* Scale (meters per pixel + width in meters) */}
                     <div>
                       <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-400">Масштаб (м/пикс)</span>
+                        <span className="text-slate-400">{t('ref.scale')}</span>
                         <span className="font-mono text-slate-100 tabular-nums">
                           {referenceImage.metersPerPixel.toFixed(2)}
                         </span>
@@ -934,7 +973,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         className="cad-slider"
                       />
                       <div className="mt-1.5 flex items-center gap-1.5">
-                        <span className="text-[10px] text-slate-500 shrink-0">Ширина (м):</span>
+                        <span className="text-[10px] text-slate-500 shrink-0">{t('ref.widthLabel')}</span>
                         <input
                           type="number"
                           min={50}
@@ -957,7 +996,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1 text-[10.5px] font-medium text-amber-200">
                           <Ruler className="h-3 w-3" />
-                          Калибровка по 2 точкам
+                          {t('ref.calibrate')}
                         </span>
                         {!calibration.active ? (
                           <button
@@ -965,7 +1004,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                             onClick={onStartCalibration}
                             className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25 cursor-pointer"
                           >
-                            Начать
+                            {t('ref.start')}
                           </button>
                         ) : (
                           <button
@@ -973,7 +1012,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                             onClick={onCancelCalibration}
                             className="text-[10px] text-slate-400 hover:text-slate-200 cursor-pointer"
                           >
-                            Отмена
+                            {t('common.cancel')}
                           </button>
                         )}
                       </div>
@@ -982,10 +1021,12 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         <div className="space-y-1.5 text-[10.5px]">
                           <div className="text-amber-200/80">
                             {!calibration.pointA
-                              ? '1. Кликните точку A на линейке карты'
+                              ? t('ref.stepA')
                               : !calibration.pointB
-                                ? '2. Кликните точку B на карте'
-                                : `Отрезок: ${calibMeasured?.toFixed(1)} м → задайте реальную длину:`}
+                                ? t('ref.stepB')
+                                : t('ref.segment', {
+                                    meters: Number(calibMeasured?.toFixed(1)),
+                                  })}
                           </div>
                           {calibMeasured !== null && calibMeasured > 0.1 && (
                             <div className="flex items-center gap-1.5">
@@ -1005,7 +1046,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                                 className="flex items-center gap-1 rounded bg-amber-500 px-2 py-1 text-[10.5px] font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer"
                               >
                                 <Check className="h-3 w-3" />
-                                ОК
+                                {t('ref.ok')}
                               </button>
                             </div>
                           )}
@@ -1016,7 +1057,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     {/* Rotation */}
                     <div>
                       <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-400">Поворот</span>
+                        <span className="text-slate-400">{t('ref.rotation')}</span>
                         <span className="font-mono text-slate-100 tabular-nums">
                           {referenceImage.rotationDeg.toFixed(0)}°
                         </span>
@@ -1050,7 +1091,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
                         <label className="block text-[10px] font-mono text-slate-500 mb-0.5">
-                          Сдвиг X (м)
+                          {t('ref.shiftX')}
                         </label>
                         <input
                           type="number"
@@ -1064,7 +1105,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                       </div>
                       <div>
                         <label className="block text-[10px] font-mono text-slate-500 mb-0.5">
-                          Сдвиг Y (м)
+                          {t('ref.shiftY')}
                         </label>
                         <input
                           type="number"
@@ -1085,7 +1126,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         onClick={() => imageInputRef.current?.click()}
                         className="flex-1 rounded-md border border-slate-700 bg-slate-800/80 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 cursor-pointer"
                       >
-                        Заменить
+                        {t('ref.replace')}
                       </button>
                       <button
                         type="button"
@@ -1093,7 +1134,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
                         className="flex items-center justify-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
-                        Удалить
+                        {t('common.delete')}
                       </button>
                     </div>
                   </div>

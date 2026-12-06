@@ -42,6 +42,7 @@ import {
   snapPoint,
   sub,
 } from '../math/vector';
+import { useI18n, t as globalT } from '../i18n';
 import type {
   AnchorNode,
   CalibrationState,
@@ -125,12 +126,13 @@ function pickNiceScaleBar(zoom: number): { meters: number; px: number; label: st
   if (bestDiff === Infinity) {
     best = zoom > 1 ? 1 : 5000;
   }
-  const label = best >= 1000 ? `${best / 1000} км` : `${best} м`;
+  const label = best >= 1000 ? `${best / 1000} ${globalT('common.km')}` : `${best} ${globalT('common.m')}`;
   return { meters: best, px: clamp(best * zoom, 32, 150), label };
 }
 
 export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
   function TrackCanvas(props, ref) {
+    const { t } = useI18n();
     const {
       nodes,
       closed,
@@ -410,7 +412,27 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
       if (!el) return;
       const updateSize = () => {
         const rect = el.getBoundingClientRect();
-        sizeRef.current = { width: rect.width, height: rect.height };
+        const nextSize = { width: rect.width, height: rect.height };
+        const prevSize = sizeRef.current;
+
+        // Keep the world point at the top-left corner of the viewport anchored,
+        // so the track neither drifts nor visually "stretches" while the right
+        // properties panel slides open/closed (the canvas resizes smoothly).
+        if (
+          prevSize.width > 50 &&
+          prevSize.height > 50 &&
+          (Math.abs(prevSize.width - nextSize.width) > 0.5 ||
+            Math.abs(prevSize.height - nextSize.height) > 0.5)
+        ) {
+          const cam = cameraRef.current;
+          cameraRef.current = {
+            ...cam,
+            x: cam.x + (nextSize.width - prevSize.width) / (2 * cam.zoom),
+            y: cam.y + (nextSize.height - prevSize.height) / (2 * cam.zoom),
+          };
+        }
+
+        sizeRef.current = nextSize;
         if (!hasInitialFitRef.current && rect.width > 50 && rect.height > 50) {
           hasInitialFitRef.current = true;
           fitToTrack();
@@ -729,11 +751,11 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
             );
             onSelectNode(insertedId);
             onCommitTrack(updated, true, baselineNodes, true);
-            onNotify('Узел добавлен на сегмент', 'info');
+            onNotify(t('canvas.notifyNodeAdded'), 'info');
             return;
           }
 
-          onNotify('Трасса замкнута — кликните по сегменту или нажмите «Новый контур»', 'info');
+          onNotify(t('canvas.notifyTrackClosed'), 'info');
           return;
         }
 
@@ -1069,7 +1091,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
           const nextClosed = drag.isClosing ? true : false;
           onCommitTrack(finalDraft, nextClosed, drag.baselineNodes, closed);
           if (drag.isClosing) {
-            onNotify('Контур трассы замкнут в точке (0, 0)', 'success');
+            onNotify(t('canvas.notifyContourClosed'), 'success');
           }
         }
         scheduleDraw();
@@ -1112,7 +1134,9 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
           onCommitTrack(rebased, shouldClose, drag.baselineNodes, drag.baselineClosed);
           onFreehandStrokeComplete(rebasedRaw, shouldClose);
           onNotify(
-            `Линия сглажена: ${raw.length} → ${rebased.length} узлов${shouldClose ? ' (замкнута)' : ''}`,
+            shouldClose
+              ? t('canvas.notifySmoothedClosed', { from: raw.length, to: rebased.length })
+              : t('canvas.notifySmoothed', { from: raw.length, to: rebased.length }),
             'success'
           );
         }
@@ -1141,12 +1165,12 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
         target.handleIn = handleIn;
         target.handleOut = handleOut;
         target.mode = 'smooth';
-        onNotify('Узел преобразован в плавную дугу', 'info');
+        onNotify(t('canvas.notifyArc'), 'info');
       } else {
         target.handleIn = { x: 0, y: 0 };
         target.handleOut = { x: 0, y: 0 };
         target.mode = 'corner';
-        onNotify('Узел преобразован в острый угол', 'info');
+        onNotify(t('canvas.notifyCorner'), 'info');
       }
 
       onSelectNode(target.id);
@@ -1196,7 +1220,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
         const vwMeters = sizeRef.current.width / cam.zoom;
         onDropImageFile(file, vwMeters, { x: cam.x, y: cam.y });
       } else {
-        onNotify('Поддерживаются файлы .json, PNG, JPG, SVG и WebP', 'warn');
+        onNotify(t('canvas.notifyUnsupported'), 'warn');
       }
     };
 
@@ -1218,21 +1242,21 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
 
     const activeHint = calibration.active
       ? !calibration.pointA
-        ? 'Калибровка: кликните точку A на карте (начало известного отрезка)'
+        ? t('canvas.calibA')
         : !calibration.pointB
-          ? 'Калибровка: кликните точку B (конец отрезка)'
-          : 'Введите реальную длину отрезка слева и нажмите «Применить»'
+          ? t('canvas.calibB')
+          : t('canvas.calibApply')
       : isMovingReference && referenceImage && !referenceImage.locked
-        ? 'Перетаскивайте подложку по холсту · Esc — выход'
+        ? t('canvas.moveRef')
         : tool === 'pen'
           ? closed && nodes.length >= 3
-            ? 'Клик по трассе — +узел · Drag узла — сдвиг · ПКМ / Space — пан'
+            ? t('canvas.hintPenClosed')
             : nodes.length === 0
-              ? 'Кликните в любом месте — точка станет стартом (0, 0) · Drag — дуга'
-              : 'Клик — угол · Drag — плавная дуга · Alt — сломать касательную · Клик по S/F — замкнуть'
+              ? t('canvas.hintPenEmpty')
+              : t('canvas.hintPen')
           : tool === 'freehand'
-            ? 'Зажмите ЛКМ и нарисуйте трассу · Приведите к началу, чтобы замкнуть · ПКМ — пан'
-            : 'Drag — сдвиг · Клик — +узел · Двойной клик — угол/дуга · ПКМ — пан';
+            ? t('canvas.hintFreehand')
+            : t('canvas.hintEdit');
 
     return (
       <div
@@ -1261,10 +1285,10 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
               <Upload className="h-6 w-6" />
             </div>
             <p className="text-sm font-semibold text-slate-100">
-              Отпустите файл для загрузки
+              {t('canvas.dropTitle')}
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              .json — импорт трассы · PNG / JPG / SVG — фоновая подложка
+              {t('canvas.dropHint')}
             </p>
           </div>
         )}
@@ -1294,13 +1318,13 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="rounded-xl border border-slate-700/50 bg-[#111620]/75 px-5 py-3.5 text-center backdrop-blur-md shadow-xl">
               <p className="text-xs font-medium text-slate-200">
-                Холст пуст — начните рисовать трассу инструментом{' '}
+                {t('canvas.emptyTitle')}{' '}
                 <span className="text-sky-300 font-semibold">
-                  {tool === 'pen' ? 'Перо (P)' : tool === 'freehand' ? 'Кисть (F)' : 'Перо (P)'}
+                  {tool === 'freehand' ? t('canvas.emptyToolFreehand') : t('canvas.emptyToolPen')}
                 </span>
               </p>
               <p className="mt-1 text-[11px] text-slate-400">
-                Или откройте «Генератор» слева, либо перетащите .json / карту сюда
+                {t('canvas.emptyHint')}
               </p>
             </div>
           </div>
@@ -1331,7 +1355,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
                   </span>
                 </>
               ) : (
-                <span className="text-slate-500">X 0.0 · Y 0.0 м</span>
+                <span className="text-slate-500">X 0.0 · Y 0.0 {t('common.m')}</span>
               )}
             </div>
 
@@ -1355,7 +1379,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
             {/* Adaptive grid step */}
             <div
               className="hidden md:flex items-center gap-1 font-mono text-[10px] text-slate-400 tabular-nums"
-              title="Текущий шаг основной координатной сетки"
+              title={t('canvas.gridStepTitle')}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
@@ -1364,8 +1388,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
               />
               <span>
                 {hudState.majorStep >= 1000
-                  ? `${hudState.majorStep / 1000} км`
-                  : `${hudState.majorStep} м`}
+                  ? `${hudState.majorStep / 1000} ${t('common.km')}`
+                  : `${hudState.majorStep} ${t('common.m')}`}
               </span>
             </div>
 
@@ -1377,8 +1401,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
                 type="button"
                 onClick={() => zoomBy(0.8)}
                 className="flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-slate-700/60 hover:text-slate-100 transition-colors cursor-pointer"
-                title="Уменьшить"
-                aria-label="Уменьшить масштаб"
+                title={t('canvas.zoomOut')}
+                aria-label={t('canvas.zoomOutAria')}
               >
                 <Minus className="h-3 w-3" />
               </button>
@@ -1386,7 +1410,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
                 type="button"
                 onClick={() => fitToTrack()}
                 className="px-1.5 py-0.5 rounded font-mono text-[10px] tabular-nums text-slate-200 hover:bg-slate-700/60 transition-colors cursor-pointer min-w-[46px] text-center"
-                title="Центрировать на трассе (H)"
+                title={t('canvas.center')}
               >
                 {hudState.zoom >= 1
                   ? `${hudState.zoom.toFixed(1)}×`
@@ -1396,8 +1420,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
                 type="button"
                 onClick={() => zoomBy(1.25)}
                 className="flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-slate-700/60 hover:text-slate-100 transition-colors cursor-pointer"
-                title="Увеличить"
-                aria-label="Увеличить масштаб"
+                title={t('canvas.zoomIn')}
+                aria-label={t('canvas.zoomInAria')}
               >
                 <Plus className="h-3 w-3" />
               </button>
@@ -1405,8 +1429,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
                 type="button"
                 onClick={() => fitToTrack()}
                 className="ml-0.5 flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-slate-700/60 hover:text-sky-300 transition-colors cursor-pointer"
-                title="Вписать трассу в экран (H)"
-                aria-label="Центрировать трассу"
+                title={t('canvas.center')}
+                aria-label={t('canvas.centerAria')}
               >
                 <Maximize2 className="h-3 w-3" />
               </button>

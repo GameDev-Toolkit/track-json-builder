@@ -22,11 +22,12 @@ export type TrackStatus =
   | 'proposed'
   | 'under_construction';
 
-export const TRACK_STATUS_OPTIONS: { value: TrackStatus; label: string; badgeClass: string }[] = [
-  { value: 'active', label: 'active — Действующая', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  { value: 'historic', label: 'historic — Историческая', badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  { value: 'proposed', label: 'proposed — Проект', badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  { value: 'under_construction', label: 'under_construction — Строится', badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
+/** Status values with their badge colours; labels come from the i18n `status.*` keys. */
+export const TRACK_STATUS_OPTIONS: { value: TrackStatus; badgeClass: string }[] = [
+  { value: 'active', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  { value: 'historic', badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  { value: 'proposed', badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  { value: 'under_construction', badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
 ];
 
 export const DISCIPLINE_PRESETS = [

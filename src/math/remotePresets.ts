@@ -1,4 +1,5 @@
 import type { AnchorNode, TrackMetadata } from '../types/track';
+import { t } from '../i18n';
 import { importedPointsToNodes, parseTrackJsonString } from './serialization';
 
 /** Public repo of this very editor (top-left GitHub logo). */
@@ -52,12 +53,12 @@ export const INDEX_TTL_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 12_000;
 
 const GROUP_META: Record<string, { label: string; order: number }> = {
-  'f1/active': { label: 'F1 · Активные', order: 0 },
-  'f1/historic': { label: 'F1 · Исторические', order: 1 },
+  'f1/active': { label: 'F1 · Active', order: 0 },
+  'f1/historic': { label: 'F1 · Historic', order: 1 },
   motogp: { label: 'MotoGP', order: 2 },
   indycar: { label: 'IndyCar', order: 3 },
   wec: { label: 'WEC', order: 4 },
-  other: { label: 'Другие серии', order: 5 },
+  other: { label: 'Other series', order: 5 },
 };
 
 /** Folders that never contain circuits (keeps the catalog clean & future-proof). */
@@ -195,12 +196,12 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Re
 
 function describeFetchError(err: unknown): string {
   if (err instanceof DOMException && err.name === 'AbortError') {
-    return 'GitHub не ответил вовремя';
+    return t('net.timeout');
   }
   if (err instanceof TypeError) {
-    return 'Нет соединения с GitHub';
+    return t('net.offline');
   }
-  return err instanceof Error ? err.message : 'Неизвестная ошибка сети';
+  return err instanceof Error ? err.message : t('err.unknownNetwork');
 }
 
 /** Loads the catalog listing straight from the repository tree. */
@@ -217,12 +218,12 @@ export async function fetchCircuitIndex(force = false): Promise<RemoteCircuit[]>
 
   if (!res.ok) {
     if (res.status === 403 || res.status === 429) {
-      throw new Error('Лимит запросов GitHub API — попробуйте позже');
+      throw new Error(t('net.rateLimit'));
     }
     if (res.status === 404) {
-      throw new Error('Каталог трасс не найден в репозитории');
+      throw new Error(t('net.catalogNotFound'));
     }
-    throw new Error(`GitHub API вернул ${res.status}`);
+    throw new Error(t('net.apiStatus', { status: res.status }));
   }
 
   const data = (await res.json()) as { tree?: { path?: string; type?: string }[] };
@@ -234,7 +235,7 @@ export async function fetchCircuitIndex(force = false): Promise<RemoteCircuit[]>
   );
 
   if (circuits.length === 0) {
-    throw new Error('В репозитории не найдено ни одной трассы');
+    throw new Error(t('net.emptyRepo'));
   }
 
   writeCachedIndex(circuits);
@@ -247,13 +248,11 @@ export async function fetchCircuitIndex(force = false): Promise<RemoteCircuit[]>
  * used as a fallback for networks where the raw host is blocked.
  */
 async function fetchCircuitText(circuit: RemoteCircuit): Promise<string> {
-  let rawError: string | null = null;
   try {
     const res = await fetchWithTimeout(`${RAW_BASE}/${circuit.path}`, { cache: 'no-cache' });
     if (res.ok) return await res.text();
-    rawError = `raw ${res.status}`;
-  } catch (err) {
-    rawError = describeFetchError(err);
+  } catch {
+    /* raw host blocked or unreachable — fall through to the Contents API */
   }
 
   try {
@@ -264,12 +263,12 @@ async function fetchCircuitText(circuit: RemoteCircuit): Promise<string> {
     if (res.ok) return await res.text();
     throw new Error(
       res.status === 403 || res.status === 429
-        ? 'Лимит запросов GitHub API — попробуйте позже'
-        : `файл недоступен (${res.status})`
+        ? t('net.rateLimit')
+        : t('net.fileUnavailable', { status: res.status })
     );
   } catch (err) {
     const apiMessage = err instanceof Error ? err.message : describeFetchError(err);
-    throw new Error(`Не удалось скачать файл трассы: ${apiMessage}${rawError ? ` · ${rawError}` : ''}`);
+    throw new Error(t('net.downloadFailed', { error: apiMessage }));
   }
 }
 
@@ -291,7 +290,7 @@ export async function loadRemoteCircuit(
     simplifyEpsilon
   );
   if (nodes.length < 2) {
-    throw new Error('В файле трассы слишком мало точек');
+    throw new Error(t('net.tooFewPoints'));
   }
 
   return {

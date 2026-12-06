@@ -10,7 +10,6 @@ import {
   setStartNode,
 } from '../bezier';
 import { generateProceduralTrack } from '../generator';
-import { TRACK_PRESETS } from '../presets';
 import {
   buildTrackJsonObject,
   formatTrackJson,
@@ -21,23 +20,39 @@ import {
 import { chaikinSmooth, rdpSimplify } from '../smoothing';
 import { computeTrackStats, findSelfIntersections } from '../telemetry';
 
+
+const DEMO_NODES = () =>
+  generateProceduralTrack({
+    turns: 14,
+    complexity: 0.55,
+    targetLength: 5200,
+    seed: 2026,
+    style: 'gp',
+  });
+
 describe('track-json-builder math engine', () => {
-  it('all built-in presets start at (0,0), have accurate lengths, and no self-intersections', () => {
-    for (const preset of TRACK_PRESETS) {
-      const nodes = preset.buildNodes();
+  it('procedurally generated tracks start at (0,0), keep their length and do not self-intersect', () => {
+    for (const seed of [11, 2026, 777]) {
+      const nodes = generateProceduralTrack({
+        turns: 14,
+        complexity: 0.55,
+        targetLength: 5200,
+        seed,
+        style: 'gp',
+      });
       expect(nodes.length).toBeGreaterThan(5);
       expect(nodes[0].x).toBe(0);
       expect(nodes[0].y).toBe(0);
 
-      const { points, totalLength, renderPolyline } = sampleTrackWorld(nodes, preset.closed, {
+      const { points, totalLength, renderPolyline } = sampleTrackWorld(nodes, true, {
         mode: 'step',
         stepMeters: 15,
         targetCount: 300,
         addClosingPoint: true,
       });
 
-      const hits = findSelfIntersections(renderPolyline, preset.closed);
-      expect(hits, `Preset ${preset.id} should not self-intersect`).toHaveLength(0);
+      const hits = findSelfIntersections(renderPolyline, true);
+      expect(hits, `Generated track #${seed} should not self-intersect`).toHaveLength(0);
       expect(totalLength).toBeGreaterThan(800);
       expect(points[0]).toEqual({ x: 0, y: 0 });
     }
@@ -73,7 +88,7 @@ describe('track-json-builder math engine', () => {
   });
 
   it('respects addClosingPoint toggle for closed tracks', () => {
-    const nodes = TRACK_PRESETS[0].buildNodes();
+    const nodes = DEMO_NODES();
     const withClose = sampleTrackWorld(nodes, true, {
       mode: 'count',
       stepMeters: 10,
@@ -123,7 +138,7 @@ describe('track-json-builder math engine', () => {
   });
 
   it('reverses track and rotates start node while keeping node[0] at (0,0)', () => {
-    const nodes = TRACK_PRESETS[0].buildNodes();
+    const nodes = DEMO_NODES();
     const reversed = reverseTrackNodes(nodes, true);
     expect(reversed[0].x).toBe(0);
     expect(reversed[0].y).toBe(0);
@@ -136,7 +151,7 @@ describe('track-json-builder math engine', () => {
   });
 
   it('scales track accurately to requested target length', () => {
-    const nodes = TRACK_PRESETS[0].buildNodes();
+    const nodes = DEMO_NODES();
     const scaled = scaleTrackToLength(nodes, true, 6400);
     const lut = buildArcLengthLut(scaled, true);
     expect(Math.abs(lut.totalLength - 6400)).toBeLessThan(10);
@@ -200,8 +215,7 @@ describe('track-json-builder math engine', () => {
   });
 
   it('roundtrips export -> parse -> import faithfully', () => {
-    const preset = TRACK_PRESETS[0];
-    const nodes = preset.buildNodes();
+    const nodes = DEMO_NODES();
     const { points, totalLength, renderPolyline } = sampleTrackWorld(nodes, true, {
       mode: 'step',
       stepMeters: 15,
@@ -209,15 +223,19 @@ describe('track-json-builder math engine', () => {
       addClosingPoint: true,
     });
     const stats = computeTrackStats(points, renderPolyline, nodes.length, totalLength, true);
-    expect(stats.lengthMeters).toBeCloseTo(5278, -1);
+    expect(stats.lengthMeters).toBeGreaterThan(4000);
 
-    const jsonStr = formatTrackJson(buildTrackJsonObject(preset.metadata, points, true));
+    const jsonStr = formatTrackJson(buildTrackJsonObject(
+      { name: 'Demo GP', disciplines: ['f1'], status: 'active' },
+      points,
+      true
+    ));
     const parsed = parseTrackJsonString(jsonStr);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.data.detectedClosed).toBe(true);
       expect(parsed.data.hasClosingPoint).toBe(true);
-      expect(parsed.data.metadata.name).toBe('Albert Park Circuit');
+      expect(parsed.data.metadata.name).toBe('Demo GP');
       const reNodes = importedPointsToNodes(parsed.data.rawPoints, true, 'smooth', 1.5);
       expect(reNodes[0].x).toBe(0);
       expect(reNodes[0].y).toBe(0);
