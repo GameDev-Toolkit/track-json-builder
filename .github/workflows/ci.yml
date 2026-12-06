@@ -1,9 +1,12 @@
 name: CI
 
-# Runs on every pull request so a broken build is reported before merge.
-# Pushes to main are covered by "Deploy to GitHub Pages", which runs the same
-# checks before deploying.
+# Runs on every pull request so a broken build is reported before merge, and
+# again on main so the README badge tracks the commit that is actually live.
+# "Deploy to GitHub Pages" repeats the same checks before publishing, so a red
+# run can never reach the site.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
