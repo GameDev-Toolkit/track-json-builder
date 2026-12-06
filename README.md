@@ -12,6 +12,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.22.2-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
 [![Live demo](https://img.shields.io/badge/live-gamedev--toolkit.github.io-38bdf8?style=flat-square)](https://gamedev-toolkit.github.io/track-json-builder/)
+[![Circuit catalog](https://img.shields.io/badge/catalog-global--motorsport--circuits--json-4f9cf9?style=flat-square)](https://github.com/GameDev-Toolkit/global-motorsport-circuits-json)
 
 > [!NOTE]
 > This repository is an **application**, not a reusable logging package. The document below therefore follows the requested
@@ -21,6 +22,12 @@
 Draw a track with Bezier pen tools, sketch it freehand, generate it procedurally, or import it from the community catalog —
 then export strictly formatted JSON where `points[0]` is always `{"x": 0.0, "y": 0.0}`. Everything runs client-side:
 no accounts, no backend, no telemetry.
+
+> [!TIP]
+> **Looking for circuit data?** Ready-made layouts live in
+> **[`GameDev-Toolkit/global-motorsport-circuits-json`](https://github.com/GameDev-Toolkit/global-motorsport-circuits-json)** —
+> 239 real circuits in exactly the JSON format this editor reads and writes. The editor loads that repository live, so every
+> push to it appears in **Track → Ready tracks** without rebuilding the app.
 
 ---
 
@@ -49,6 +56,7 @@ no accounts, no backend, no telemetry.
   - [Timing constants](#timing-constants)
   - [Environment variables](#environment-variables)
   - [Content Security Policy](#content-security-policy)
+- [Related repositories](#related-repositories)
 - [License](#license)
 - [Contacts & Community Support](#contacts--community-support)
 
@@ -700,6 +708,15 @@ object-src 'none'; base-uri 'none'; form-action 'none'
 > The policy is injected by a Vite plugin at build time, never in `index.html`, so the dev server keeps its HMR websocket and
 > React Refresh preamble. `style-src 'unsafe-inline'` is required by React inline style attributes; there is no third-party
 > script, font or analytics origin in the policy.
+
+---
+
+## Related repositories
+
+| Repository | What it is | Used by the editor |
+| --- | --- | --- |
+| [`GameDev-Toolkit/global-motorsport-circuits-json`](https://github.com/GameDev-Toolkit/global-motorsport-circuits-json) | Ready-made circuit library in this JSON format (239 files, grouped by series) | Fetched live for **Track → Ready tracks**, cached for 30 minutes |
+| [`GameDev-Toolkit/track-json-builder`](https://github.com/GameDev-Toolkit/track-json-builder) | This editor | — |
 
 ---
 
