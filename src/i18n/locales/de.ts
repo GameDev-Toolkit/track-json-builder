@@ -342,4 +342,12 @@ export const de: Record<TKey, string> = {
   'key.altDrag': 'Alt + Ziehen',
   'key.del': 'Entf / Rücktaste',
   'panel.addClosingPoint': 'Schlusspunkt hinzufügen',
+  'err.importTooLarge': 'Die Datei ist größer als {limit} MB ({size} MB). Bitte kürzen und erneut versuchen.',
+  'err.tooManyPoints': 'Zu viele Punkte: {count} gefunden, {limit} erlaubt.',
+  'err.storageFull': 'Der Browserspeicher ist voll — Änderungen bleiben nur für diese Sitzung erhalten.',
+  'app.crashTitle': 'Im Editor ist ein Fehler aufgetreten',
+  'app.crashBody': 'Die Zeichnung ist sicher: Der letzte Stand wurde automatisch gespeichert. Lade die Seite neu oder beginne mit einer leeren Fläche.',
+  'app.crashReload': 'Editor neu laden',
+  'app.crashReset': 'Autospeicherung verwerfen und neu starten',
+  'toast.importUnreadable': 'Datei konnte nicht gelesen werden — möglicherweise beschädigt oder vom Browser blockiert.',
 };

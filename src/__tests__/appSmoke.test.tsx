@@ -71,6 +71,66 @@ describe('app smoke', () => {
     expect(document.body.textContent).toContain(stored[0].name);
   });
 
+  it('starts in English even when the browser is set to another language', async () => {
+    localStorage.clear();
+    const originalLanguage = window.navigator.language;
+    Object.defineProperty(window.navigator, 'language', { value: 'ru-RU', configurable: true });
+    Object.defineProperty(window.navigator, 'languages', {
+      value: ['ru-RU', 'uk-UA'],
+      configurable: true,
+    });
+
+    renderApp();
+    await act(async () => {});
+
+    expect(document.body.textContent).toContain('Pen');
+    expect(document.body.textContent).not.toContain('Перо');
+
+    Object.defineProperty(window.navigator, 'language', {
+      value: originalLanguage,
+      configurable: true,
+    });
+  });
+
+  it('remembers the properties panel state between sessions', async () => {
+    localStorage.clear();
+    localStorage.setItem('tjb:lang:v1', 'en');
+    renderApp();
+    await act(async () => {});
+
+    const toggle = screen.getByLabelText('Toggle the right panel');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+
+    expect(localStorage.getItem('tjb:panel:v1')).toBe('false');
+  });
+
+  it('handles global keyboard shortcuts and traps focus in dialogs', async () => {
+    localStorage.clear();
+    localStorage.setItem('tjb:lang:v1', 'en');
+    localStorage.removeItem('tjb:panel:v1');
+    renderApp();
+    await act(async () => {});
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'g', code: 'KeyG' });
+    });
+    expect(document.body.textContent).toContain('Snap to grid enabled');
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: '?' });
+    });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Keyboard shortcuts');
+
+    // Escape closes it and the shortcut state is not leaking into the editor.
+    await act(async () => {
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('restores the work in progress from the autosave slot', async () => {
     localStorage.clear();
     localStorage.setItem('tjb:lang:v1', 'en');

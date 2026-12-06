@@ -355,4 +355,12 @@ export const en: Record<TKey, string> = {
   'key.altDrag': 'Alt + Drag',
   'key.del': 'Del / Backspace',
   'panel.addClosingPoint': 'Add closing point',
+  'err.importTooLarge': 'File is larger than {limit} MB ({size} MB). Trim it down and try again.',
+  'err.tooManyPoints': 'Too many points: {count} found, {limit} allowed.',
+  'err.storageFull': 'Browser storage is full — changes are kept only for this session.',
+  'app.crashTitle': 'Something broke in the editor',
+  'app.crashBody': 'The drawing is safe: the last working document was autosaved. Reload to continue, or start from a clean canvas.',
+  'app.crashReload': 'Reload the editor',
+  'app.crashReset': 'Discard autosave and start clean',
+  'toast.importUnreadable': 'Could not read the file — it may be corrupt or blocked by the browser.',
 };

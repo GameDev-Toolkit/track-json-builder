@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -53,7 +53,7 @@ function formatBytes(str: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-export const RightPanel: React.FC<RightPanelProps> = ({
+const RightPanelView: React.FC<RightPanelProps> = ({
   open,
   metadata,
   onChangeMetadata,
@@ -77,7 +77,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const [expandAllJson, setExpandAllJson] = useState(false);
 
   const fileName = useMemo(() => `${toTrackSlug(metadata.name)}.json`, [metadata.name]);
-  const sizeLabel = useMemo(() => formatBytes(jsonString), [jsonString]);
+
+  // Encoding the full export just to print its size is expensive, so it runs
+  // on a deferred value: the panel stays responsive while the canvas streams
+  // drag updates, and the byte count catches up a frame later.
+  const deferredJson = useDeferredValue(jsonString);
+  const sizeLabel = useMemo(() => formatBytes(deferredJson), [deferredJson]);
 
   const statusLabel: Record<TrackStatus, string> = {
     active: t('status.active'),
@@ -117,12 +122,16 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     (d) => !(DISCIPLINE_PRESETS as readonly string[]).includes(d)
   );
 
+  // Confirmation badge on the copy button; the timer is cleaned up on unmount.
+  const copiedTimerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
+
   const handleCopy = async () => {
     const ok = await onCopyJson();
-    if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    }
+    if (!ok) return;
+    setCopied(true);
+    window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1_800);
   };
 
   const totalPts = trackJson.points.length;
@@ -137,7 +146,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     <aside
       aria-hidden={!open}
       inert={!open}
-      className={`fixed right-0 top-11 bottom-0 z-20 flex shrink-0 justify-end overflow-hidden border-l bg-[#111620] shadow-2xl transition-[width,opacity,transform] duration-300 ease-in-out lg:static lg:shadow-none ${
+      className={`fixed right-0 top-11 bottom-0 z-20 flex shrink-0 justify-end overflow-hidden border-l bg-[#111620] shadow-2xl transition-[width,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none lg:static lg:shadow-none ${
         open
           ? 'w-[312px] translate-x-0 opacity-100 border-slate-800/90'
           : 'w-0 translate-x-full opacity-0 border-transparent lg:translate-x-0'
@@ -699,3 +708,10 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     </aside>
   );
 };
+
+/**
+ * Memoised: the panel re-renders on live geometry updates only through props
+ * that actually changed (stats, JSON), not on every parent state change.
+ */
+export const RightPanel = React.memo(RightPanelView);
+RightPanel.displayName = 'RightPanel';

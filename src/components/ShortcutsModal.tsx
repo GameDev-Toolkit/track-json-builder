@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useId } from 'react';
 import { Keyboard, X } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useI18n, type TKey } from '../i18n';
 
 interface ShortcutsModalProps {
@@ -48,15 +49,8 @@ const GROUPS: ShortcutGroup[] = [
 
 export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose }) => {
   const { t } = useI18n();
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const titleId = useId();
+  const panelRef = useDialogA11y<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
 
@@ -70,11 +64,18 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-700/80 bg-[#121722] shadow-2xl overflow-hidden">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="w-full max-w-md overflow-hidden rounded-xl border border-slate-700/80 bg-[#121722] shadow-2xl outline-none"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Keyboard className="h-4 w-4 text-sky-400" />
-            <span>{t('shortcuts.title')}</span>
+            <span id={titleId}>{t('shortcuts.title')}</span>
           </div>
           <button
             type="button"

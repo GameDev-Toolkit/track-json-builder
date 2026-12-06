@@ -342,4 +342,12 @@ export const es: Record<TKey, string> = {
   'key.altDrag': 'Alt + arrastrar',
   'key.del': 'Supr / Retroceso',
   'panel.addClosingPoint': 'Añadir punto de cierre',
+  'err.importTooLarge': 'El archivo supera {limit} MB ({size} MB). Redúcelo e inténtalo de nuevo.',
+  'err.tooManyPoints': 'Demasiados puntos: {count}, el máximo es {limit}.',
+  'err.storageFull': 'El almacenamiento del navegador está lleno: los cambios solo se conservan en esta sesión.',
+  'app.crashTitle': 'El editor ha fallado',
+  'app.crashBody': 'Tu dibujo está a salvo: la última versión se guardó automáticamente. Recarga para continuar o empieza con un lienzo limpio.',
+  'app.crashReload': 'Recargar el editor',
+  'app.crashReset': 'Descartar el autoguardado y empezar de cero',
+  'toast.importUnreadable': 'No se pudo leer el archivo: puede estar dañado o bloqueado por el navegador.',
 };

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileJson, Upload, X } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useI18n } from '../i18n';
 import {
   importedPointsToNodes,
@@ -27,6 +28,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onConfirmImport,
 }) => {
   const { t, formatNumber } = useI18n();
+  const titleId = useId();
+  const panelRef = useDialogA11y<HTMLDivElement>(open, onClose);
   const [text, setText] = useState(initialText);
   const [mode, setMode] = useState<'smooth' | 'exact'>('smooth');
   const [epsilon, setEpsilon] = useState(2.0);
@@ -37,15 +40,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       setText(initialText);
     }
   }, [open, initialText]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   const parsedResult = useMemo(() => {
     if (!text.trim()) return null;
@@ -88,11 +82,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-xl flex-col rounded-xl border border-slate-700/80 bg-[#121722] shadow-2xl overflow-hidden max-h-[88vh]">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-[#121722] shadow-2xl outline-none"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <FileJson className="h-4 w-4 text-sky-400" />
-            <span>{t('import.title')}</span>
+            <span id={titleId}>{t('import.title')}</span>
           </div>
           <button
             type="button"
