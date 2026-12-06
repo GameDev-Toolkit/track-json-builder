@@ -1,3 +1,4 @@
+import { DOCUMENT_LIMITS } from '../config';
 import { t } from '../i18n';
 import type { AnchorNode, TrackJson, TrackMetadata, TrackStatus, Vec2 } from '../types/track';
 import {
@@ -6,6 +7,7 @@ import {
   rebaseAndRoundPoints,
   rebaseNodesToOrigin,
 } from './bezier';
+import { isTrackStatus, sanitizeLabel } from './document';
 import { deduplicatePolyline, rdpSimplify, rdpSimplifyClosed } from './smoothing';
 import { dist, round2 } from './vector';
 
@@ -147,13 +149,6 @@ export function formatTrackJson(track: TrackJson): string {
   );
 }
 
-const VALID_STATUSES: TrackStatus[] = [
-  'active',
-  'historic',
-  'proposed',
-  'under_construction',
-];
-
 export interface ParsedTrackImport {
   metadata: TrackMetadata;
   rawPoints: Vec2[];
@@ -163,9 +158,32 @@ export interface ParsedTrackImport {
   warnings: string[];
 }
 
+/**
+ * Bytes in a UTF-16 string are not measurable without encoding, but a character
+ * count is a close enough upper bound and costs nothing.
+ */
+function exceedsSizeLimit(text: string): boolean {
+  return text.length > DOCUMENT_LIMITS.maxImportBytes;
+}
+
+/** Human readable size in MB, used by the import and network size guards. */
+export function formatMegabytes(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1);
+}
+
 export function parseTrackJsonString(input: string):
   | { ok: true; data: ParsedTrackImport }
   | { ok: false; error: string } {
+  if (exceedsSizeLimit(input)) {
+    return {
+      ok: false,
+      error: t('err.importTooLarge', {
+        limit: formatMegabytes(DOCUMENT_LIMITS.maxImportBytes),
+        size: formatMegabytes(input.length),
+      }),
+    };
+  }
+
   let raw: unknown;
   try {
     raw = JSON.parse(input);
@@ -183,7 +201,7 @@ export function parseTrackJsonString(input: string):
 
   const name =
     typeof obj.name === 'string' && obj.name.trim().length > 0
-      ? obj.name.trim()
+      ? sanitizeLabel(obj.name)
       : t('err.defaultName');
   if (typeof obj.name !== 'string') {
     warnings.push(t('err.nameFallback'));
@@ -193,21 +211,32 @@ export function parseTrackJsonString(input: string):
   if (Array.isArray(obj.disciplines)) {
     disciplines = obj.disciplines
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-      .map((item) => item.trim());
+      .slice(0, DOCUMENT_LIMITS.maxDisciplines)
+      .map((item) => sanitizeLabel(item, DOCUMENT_LIMITS.maxDisciplineLength).toLowerCase());
   } else {
     warnings.push(t('err.disciplinesFallback'));
     disciplines = ['f1'];
   }
 
   let status: TrackStatus = 'active';
-  if (typeof obj.status === 'string' && VALID_STATUSES.includes(obj.status as TrackStatus)) {
-    status = obj.status as TrackStatus;
+  if (isTrackStatus(obj.status)) {
+    status = obj.status;
   } else if (obj.status !== undefined) {
     warnings.push(t('err.statusUnknown', { status: String(obj.status) }));
   }
 
   if (!Array.isArray(obj.points)) {
     return { ok: false, error: t('err.pointsMissing') };
+  }
+
+  if (obj.points.length > DOCUMENT_LIMITS.maxImportedPoints) {
+    return {
+      ok: false,
+      error: t('err.tooManyPoints', {
+        count: obj.points.length,
+        limit: DOCUMENT_LIMITS.maxImportedPoints,
+      }),
+    };
   }
 
   const parsedPoints: Vec2[] = [];
@@ -219,7 +248,9 @@ export function parseTrackJsonString(input: string):
       typeof p.x !== 'number' ||
       typeof p.y !== 'number' ||
       !Number.isFinite(p.x) ||
-      !Number.isFinite(p.y)
+      !Number.isFinite(p.y) ||
+      Math.abs(p.x) > DOCUMENT_LIMITS.maxCoordinateMeters ||
+      Math.abs(p.y) > DOCUMENT_LIMITS.maxCoordinateMeters
     ) {
       return {
         ok: false,

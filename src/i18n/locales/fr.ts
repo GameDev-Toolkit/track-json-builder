@@ -342,4 +342,12 @@ export const fr: Record<TKey, string> = {
   'key.altDrag': 'Alt + glisser',
   'key.del': 'Suppr / Retour arr.',
   'panel.addClosingPoint': 'Ajouter le point de fermeture',
+  'err.importTooLarge': 'Le fichier dépasse {limit} Mo ({size} Mo). Réduisez-le puis réessayez.',
+  'err.tooManyPoints': 'Trop de points : {count} trouvés, {limit} autorisés.',
+  'err.storageFull': 'Le stockage du navigateur est plein — les modifications ne sont conservées que pour cette session.',
+  'app.crashTitle': "Une erreur est survenue dans l’éditeur",
+  'app.crashBody': "Le tracé est intact : la dernière version a été enregistrée automatiquement. Rechargez la page ou repartez d’une zone vierge.",
+  'app.crashReload': "Recharger l’éditeur",
+  'app.crashReset': 'Supprimer la sauvegarde et repartir de zéro',
+  'toast.importUnreadable': "Lecture du fichier impossible — il est peut-être corrompu ou bloqué par le navigateur.",
 };

@@ -111,3 +111,16 @@ input[type="range"].cad-slider:disabled {
 .animate-fade-in {
   animation: fade-in-down 0.16s ease-out both;
 }
+
+/* Respect the OS-level motion preference: transitions and keyframes are
+   collapsed instead of removed, so layout and stacking stay identical. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

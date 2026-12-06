@@ -1,6 +1,8 @@
-import type { AnchorNode, TrackMetadata } from '../types/track';
+import { DOCUMENT_LIMITS, TIMING } from '../config';
 import { t } from '../i18n';
-import { importedPointsToNodes, parseTrackJsonString } from './serialization';
+import { STORAGE_KEYS, readJson, writeJson } from '../lib/storage';
+import type { AnchorNode, TrackMetadata } from '../types/track';
+import { formatMegabytes, importedPointsToNodes, parseTrackJsonString } from './serialization';
 
 /** Public repo of this very editor (top-left GitHub logo). */
 export const APP_REPO_URL = 'https://github.com/GameDev-Toolkit/track-json-builder';
@@ -48,9 +50,7 @@ interface CachedIndex {
 }
 
 /** Cached tree listing – GitHub's unauthenticated API allows 60 req/h per IP. */
-const CACHE_KEY = 'tjb:circuits-index:v1';
 export const INDEX_TTL_MS = 30 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 12_000;
 
 const GROUP_META: Record<string, { label: string; order: number }> = {
   'f1/active': { label: 'F1 · Active', order: 0 },
@@ -129,8 +129,19 @@ function resolveGroup(folder: string): { groupLabel: string; groupOrder: number 
   };
 }
 
+/**
+ * Repository paths are used to build request URLs, so they are validated
+ * against a strict allow-list: no `..`, no absolute paths, no query strings.
+ */
+const SAFE_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.json$/;
+
+function isSafeCircuitPath(path: string): boolean {
+  if (!SAFE_PATH.test(path)) return false;
+  return !path.split('/').some((segment) => segment === '.' || segment === '..');
+}
+
 function toRemoteCircuit(path: string): RemoteCircuit | null {
-  if (!path.toLowerCase().endsWith('.json')) return null;
+  if (!isSafeCircuitPath(path)) return null;
   const parts = path.split('/');
   // Root-level JSON files are repository metadata, not circuits
   if (parts.length < 2) return null;
@@ -160,33 +171,34 @@ export function sortRemoteCircuits(circuits: RemoteCircuit[]): RemoteCircuit[] {
 }
 
 export function readCachedIndex(): CachedIndex | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CachedIndex;
-    if (!parsed || !Array.isArray(parsed.circuits) || typeof parsed.fetchedAt !== 'number') {
-      return null;
-    }
-    return { fetchedAt: parsed.fetchedAt, circuits: parsed.circuits };
-  } catch {
+  const parsed = readJson(STORAGE_KEYS.circuitsIndex) as Partial<CachedIndex> | null;
+  if (!parsed || !Array.isArray(parsed.circuits) || typeof parsed.fetchedAt !== 'number') {
     return null;
   }
+
+  // Cached entries were written by this app, but storage is still a trust
+  // boundary: rebuild each row instead of handing the parsed object to the UI.
+  const circuits: RemoteCircuit[] = [];
+  for (const entry of parsed.circuits) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Partial<RemoteCircuit>;
+    if (typeof row.path !== 'string' || !isSafeCircuitPath(row.path)) continue;
+    if (typeof row.label !== 'string' || row.label.length === 0) continue;
+    const rebuilt = toRemoteCircuit(row.path);
+    if (rebuilt) circuits.push(rebuilt);
+  }
+
+  return circuits.length > 0 ? { fetchedAt: parsed.fetchedAt, circuits } : null;
 }
 
 export function writeCachedIndex(circuits: RemoteCircuit[]): void {
-  try {
-    localStorage.setItem(
-      CACHE_KEY,
-      JSON.stringify({ fetchedAt: Date.now(), circuits } satisfies CachedIndex)
-    );
-  } catch {
-    /* storage full / disabled — caching is best effort only */
-  }
+  // Caching is best effort: a full or disabled storage must never break loading.
+  writeJson(STORAGE_KEYS.circuitsIndex, { fetchedAt: Date.now(), circuits } satisfies CachedIndex);
 }
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), TIMING.requestTimeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
@@ -247,10 +259,24 @@ export async function fetchCircuitIndex(force = false): Promise<RemoteCircuit[]>
  * `raw.githubusercontent.com` is the fast CDN path; the GitHub contents API is
  * used as a fallback for networks where the raw host is blocked.
  */
+function assertPayloadSize(text: string): string {
+  if (text.length <= DOCUMENT_LIMITS.maxRemoteBytes) return text;
+  throw new Error(
+    t('err.importTooLarge', {
+      limit: formatMegabytes(DOCUMENT_LIMITS.maxRemoteBytes),
+      size: formatMegabytes(text.length),
+    })
+  );
+}
+
 async function fetchCircuitText(circuit: RemoteCircuit): Promise<string> {
+  if (!isSafeCircuitPath(circuit.path)) {
+    throw new Error(t('net.fileUnavailable', { status: 'invalid path' }));
+  }
+
   try {
     const res = await fetchWithTimeout(`${RAW_BASE}/${circuit.path}`, { cache: 'no-cache' });
-    if (res.ok) return await res.text();
+    if (res.ok) return assertPayloadSize(await res.text());
   } catch {
     /* raw host blocked or unreachable — fall through to the Contents API */
   }
@@ -260,7 +286,7 @@ async function fetchCircuitText(circuit: RemoteCircuit): Promise<string> {
       `https://api.github.com/repos/${CIRCUITS_REPO.owner}/${CIRCUITS_REPO.repo}/contents/${circuit.path}?ref=${CIRCUITS_REPO.branch}`,
       { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-cache' }
     );
-    if (res.ok) return await res.text();
+    if (res.ok) return assertPayloadSize(await res.text());
     throw new Error(
       res.status === 403 || res.status === 429
         ? t('net.rateLimit')

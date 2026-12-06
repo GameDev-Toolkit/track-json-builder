@@ -59,7 +59,7 @@ interface TopBarProps {
   onToggleRightPanel: () => void;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+const TopBarView: React.FC<TopBarProps> = ({
   canUndo,
   canRedo,
   onUndo,
@@ -708,3 +708,10 @@ export const TopBar: React.FC<TopBarProps> = ({
     </header>
   );
 };
+
+/**
+ * Memoised on purpose: the header owns the catalog menus and the language
+ * picker, none of which change while the canvas streams live drag geometry.
+ */
+export const TopBar = React.memo(TopBarView);
+TopBar.displayName = 'TopBar';

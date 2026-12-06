@@ -2,6 +2,13 @@
   "name": "track-json-builder",
   "private": true,
   "version": "1.0.0",
+  "description": "Browser CAD editor for racing circuits: draw Bezier tracks and export/import the JSON point format.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GameDev-Toolkit/track-json-builder.git"
+  },
+  "homepage": "https://gamedev-toolkit.github.io/track-json-builder/",
   "type": "module",
   "engines": {
     "node": ">=22.22.2"

@@ -36,7 +36,12 @@ export const Toast: React.FC<ToastProps> = ({ toast }) => {
         : 'text-sky-400';
 
   return (
-    <div className="pointer-events-none fixed top-14 left-1/2 z-50 -translate-x-1/2 animate-fade-in">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="pointer-events-none fixed top-14 left-1/2 z-50 -translate-x-1/2 animate-fade-in motion-reduce:animate-none"
+    >
       <div
         className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-xl backdrop-blur-md ${styles}`}
       >

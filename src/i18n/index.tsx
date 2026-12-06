@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { STORAGE_KEYS, readText, writeText } from '../lib/storage';
 import { ru } from './locales/ru';
 import { en } from './locales/en';
 import { es } from './locales/es';
@@ -42,10 +43,12 @@ export const LANGUAGES: LanguageOption[] = [
 ];
 
 const DICTS: Record<LangCode, Dict> = { ru, en, es, de, fr };
-const STORAGE_KEY = 'tjb:lang:v1';
+
+/** Product default for the first render, before any user choice exists. */
+export const DEFAULT_LANGUAGE: LangCode = 'en';
 
 /** Module-level copy so non-React code (math/networking) can translate too. */
-let activeLang: LangCode = 'ru';
+let activeLang: LangCode = DEFAULT_LANGUAGE;
 
 export function isLangCode(value: unknown): value is LangCode {
   return typeof value === 'string' && value in DICTS;
@@ -75,23 +78,16 @@ export function getActiveLang(): LangCode {
   return activeLang;
 }
 
-function detectLanguage(): LangCode {
-  if (typeof window === 'undefined') return 'ru';
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (isLangCode(stored)) return stored;
-  } catch {
-    /* storage disabled */
-  }
-  const candidates = [
-    ...(navigator.languages ?? []),
-    navigator.language ?? '',
-  ].map((code) => code.toLowerCase());
-  for (const code of candidates) {
-    const base = code.split('-')[0];
-    if (isLangCode(base)) return base;
-  }
-  return 'en';
+/**
+ * Resolves the language used for the very first render.
+ *
+ * The product ships English-first on purpose: a shared builder link should open
+ * in one predictable language instead of mirroring whatever locale the browser
+ * happens to report. A previous explicit choice always wins.
+ */
+function resolveInitialLanguage(): LangCode {
+  const stored = readText(STORAGE_KEYS.language);
+  return isLangCode(stored) ? stored : DEFAULT_LANGUAGE;
 }
 
 export interface I18nContextValue {
@@ -106,7 +102,7 @@ export interface I18nContextValue {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [lang, setLangState] = useState<LangCode>(() => detectLanguage());
+  const [lang, setLangState] = useState<LangCode>(() => resolveInitialLanguage());
 
   // Keep the global fallback in sync even before effects run
   activeLang = lang;
@@ -114,11 +110,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     activeLang = lang;
     document.documentElement.lang = lang;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, lang);
-    } catch {
-      /* ignore */
-    }
+    writeText(STORAGE_KEYS.language, lang);
   }, [lang]);
 
   const setLang = useCallback((next: LangCode) => {

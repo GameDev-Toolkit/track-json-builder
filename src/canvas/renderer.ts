@@ -1,3 +1,4 @@
+import { CAMERA_LIMITS } from '../config';
 import { evalCubic, getTrackSegments } from '../math/bezier';
 import { computeAdaptiveGridStep, dist, normalize, perp } from '../math/vector';
 import type {
@@ -95,7 +96,7 @@ export function fitCameraToBounds(
   return {
     x: (minX + maxX) * 0.5,
     y: (minY + maxY) * 0.5,
-    zoom: Math.min(Math.max(zoom, 0.04), 25),
+    zoom: Math.min(Math.max(zoom, CAMERA_LIMITS.minZoom), CAMERA_LIMITS.maxZoom),
   };
 }
 
@@ -282,25 +283,34 @@ function drawReferenceOverlay(
   ctx.restore();
 }
 
-function tracePolylineScreen(
-  ctx: CanvasRenderingContext2D,
+/**
+ * Builds the screen-space outline once and reuses it for every track layer.
+ *
+ * The ribbon is painted five times (shadow, edge, asphalt, grip, centreline);
+ * re-tracing the polyline for each layer meant five full passes of object
+ * allocation per frame. A single `Path2D` keeps a steady 60 FPS on long tracks.
+ */
+function buildTrackPath(
   poly: Vec2[],
   closed: boolean,
   camera: CameraState,
   width: number,
   height: number
-): void {
-  if (poly.length === 0) return;
-  const first = worldToScreen(poly[0], camera, width, height);
-  ctx.beginPath();
-  ctx.moveTo(first.x, first.y);
+): Path2D | null {
+  if (poly.length === 0) return null;
+  const originX = width * 0.5 - camera.x * camera.zoom;
+  const originY = height * 0.5 + camera.y * camera.zoom;
+  const zoom = camera.zoom;
+
+  const path = new Path2D();
+  path.moveTo(originX + poly[0].x * zoom, originY - poly[0].y * zoom);
   for (let i = 1; i < poly.length; i++) {
-    const p = worldToScreen(poly[i], camera, width, height);
-    ctx.lineTo(p.x, p.y);
+    path.lineTo(originX + poly[i].x * zoom, originY - poly[i].y * zoom);
   }
   if (closed && poly.length >= 3) {
-    ctx.closePath();
+    path.closePath();
   }
+  return path;
 }
 
 /**
@@ -399,14 +409,21 @@ function drawDirectionChevrons(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  let prevScreen = worldToScreen(poly[0], camera, width, height);
-  const startScreen = prevScreen;
+  const originX = width * 0.5 - camera.x * camera.zoom;
+  const originY = height * 0.5 + camera.y * camera.zoom;
+  const zoom = camera.zoom;
+
+  let prevX = originX + poly[0].x * zoom;
+  let prevY = originY - poly[0].y * zoom;
+  const startX = prevX;
+  const startY = prevY;
 
   ctx.beginPath();
   for (let i = 1; i < poly.length; i++) {
-    const currScreen = worldToScreen(poly[i], camera, width, height);
-    const dx = currScreen.x - prevScreen.x;
-    const dy = currScreen.y - prevScreen.y;
+    const currX = originX + poly[i].x * zoom;
+    const currY = originY - poly[i].y * zoom;
+    const dx = currX - prevX;
+    const dy = currY - prevY;
     const segPx = Math.hypot(dx, dy);
     if (segPx < 0.01) continue;
 
@@ -416,11 +433,11 @@ function drawDirectionChevrons(
       const needed = spacingPx - accum;
       offset += needed;
       const t = offset / segPx;
-      const ax = prevScreen.x + dx * t;
-      const ay = prevScreen.y + dy * t;
+      const ax = prevX + dx * t;
+      const ay = prevY + dy * t;
 
       // Skip right on top of Start/Finish badge
-      if (Math.hypot(ax - startScreen.x, ay - startScreen.y) > 34) {
+      if (Math.hypot(ax - startX, ay - startY) > 34) {
         if (ax >= -20 && ax <= width + 20 && ay >= -20 && ay <= height + 20) {
           const ux = dx / segPx;
           const uy = dy / segPx;
@@ -437,7 +454,8 @@ function drawDirectionChevrons(
       accum = 0;
     }
     accum += remaining;
-    prevScreen = currScreen;
+    prevX = currX;
+    prevY = currY;
   }
   ctx.stroke();
   ctx.restore();
@@ -886,50 +904,49 @@ export function renderTrackCanvas(params: CanvasRenderParams): void {
   const trackWidthPx = Math.max(trueWidthPx, 5.5);
 
   if (renderPolyline.length >= 2) {
-    ctx.save();
-    ctx.lineJoin = 'round';
-    ctx.lineCap = effectiveClosed ? 'round' : 'butt';
+    const trackPath = buildTrackPath(renderPolyline, effectiveClosed, camera, width, height);
 
-    // 4a. Subtle runoff / ambient drop shadow
-    tracePolylineScreen(ctx, renderPolyline, effectiveClosed, camera, width, height);
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.65)';
-    ctx.lineWidth = trackWidthPx + Math.max(8, trackWidthPx * 0.65);
-    ctx.stroke();
+    if (trackPath) {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = effectiveClosed ? 'round' : 'butt';
 
-    // 4b. FIA apex red/white kerbs (toggleable)
-    if (overlays.showKerbs) {
-      drawApexKerbs(ctx, renderPolyline, effectiveClosed, camera, width, height, trackWidthPx);
+      // 4a. Subtle runoff / ambient drop shadow
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.65)';
+      ctx.lineWidth = trackWidthPx + Math.max(8, trackWidthPx * 0.65);
+      ctx.stroke(trackPath);
+
+      // 4b. FIA apex red/white kerbs (toggleable)
+      if (overlays.showKerbs) {
+        drawApexKerbs(ctx, renderPolyline, effectiveClosed, camera, width, height, trackWidthPx);
+      }
+
+      // 4c. Outer white/slate track limits edge
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.48)';
+      ctx.lineWidth = trackWidthPx + Math.max(2, Math.min(3.4, trackWidthPx * 0.18));
+      ctx.stroke(trackPath);
+
+      // 4d. Main dark asphalt ribbon
+      ctx.strokeStyle = '#2a3242';
+      ctx.lineWidth = trackWidthPx;
+      ctx.stroke(trackPath);
+
+      // 4e. Subtle rubbered-in inner grip surface
+      if (trackWidthPx >= 8) {
+        ctx.strokeStyle = '#333d51';
+        ctx.lineWidth = trackWidthPx * 0.62;
+        ctx.stroke(trackPath);
+      }
+
+      // 4f. Crisp thin dashed centerline
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.58)';
+      ctx.lineWidth = Math.max(1, Math.min(1.6, trackWidthPx * 0.08));
+      ctx.setLineDash([7, 7]);
+      ctx.stroke(trackPath);
+      ctx.setLineDash([]);
+
+      ctx.restore();
     }
-
-    // 4c. Outer white/slate track limits edge
-    tracePolylineScreen(ctx, renderPolyline, effectiveClosed, camera, width, height);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.48)';
-    ctx.lineWidth = trackWidthPx + Math.max(2, Math.min(3.4, trackWidthPx * 0.18));
-    ctx.stroke();
-
-    // 4d. Main dark asphalt ribbon
-    tracePolylineScreen(ctx, renderPolyline, effectiveClosed, camera, width, height);
-    ctx.strokeStyle = '#2a3242';
-    ctx.lineWidth = trackWidthPx;
-    ctx.stroke();
-
-    // 4e. Subtle rubbered-in inner grip surface
-    if (trackWidthPx >= 8) {
-      tracePolylineScreen(ctx, renderPolyline, effectiveClosed, camera, width, height);
-      ctx.strokeStyle = '#333d51';
-      ctx.lineWidth = trackWidthPx * 0.62;
-      ctx.stroke();
-    }
-
-    // 4f. Crisp thin dashed centerline
-    tracePolylineScreen(ctx, renderPolyline, effectiveClosed, camera, width, height);
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.58)';
-    ctx.lineWidth = Math.max(1, Math.min(1.6, trackWidthPx * 0.08));
-    ctx.setLineDash([7, 7]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.restore();
 
     // 4g. Direction chevrons
     if (overlays.showDirectionArrows) {
@@ -957,11 +974,16 @@ export function renderTrackCanvas(params: CanvasRenderParams): void {
     ctx.save();
     const r = Math.max(1.8, Math.min(3.2, camera.zoom * 1.4 + 1.4));
     ctx.fillStyle = '#38bdf8';
+    const originX = width * 0.5 - camera.x * camera.zoom;
+    const originY = height * 0.5 + camera.y * camera.zoom;
+    const zoom = camera.zoom;
     for (let i = 1; i < sampledPoints.length; i++) {
-      const sp = worldToScreen(sampledPoints[i], camera, width, height);
-      if (sp.x < -8 || sp.x > width + 8 || sp.y < -8 || sp.y > height + 8) continue;
+      const pt = sampledPoints[i];
+      const sx = originX + pt.x * zoom;
+      const sy = originY - pt.y * zoom;
+      if (sx < -8 || sx > width + 8 || sy < -8 || sy > height + 8) continue;
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

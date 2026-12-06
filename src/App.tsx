@@ -6,10 +6,24 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { TrackCanvas, type TrackCanvasHandle } from './components/TrackCanvas';
+import {
+  DEFAULT_FREEHAND,
+  DEFAULT_GENERATOR,
+  DEFAULT_OVERLAYS,
+  DEFAULT_SAMPLING,
+  DOCUMENT_LIMITS,
+  TIMING,
+} from './config';
 import { loadStoredDocument, useDocumentAutosave } from './hooks/useDocumentAutosave';
 import { useHistory } from './hooks/useHistory';
+import { useEditorShortcuts } from './hooks/useEditorShortcuts';
+import { usePersistentState } from './hooks/usePersistentState';
 import { useSavedPresets, type SavedPreset } from './hooks/useSavedPresets';
 import { t, useI18n } from './i18n';
+import { STORAGE_KEYS } from './lib/storage';
+import { reviveBoolean, reviveOverlays, reviveSampling } from './preferences';
+import { copyTextToClipboard, downloadTextFile, readTextFile } from './lib/files';
+import { cloneNodes } from './math/document';
 import {
   catmullRomToBezierNodes,
   computeSmoothHandlesForVertex,
@@ -21,11 +35,7 @@ import {
 } from './math/bezier';
 import { generateProceduralTrack, generateTrackName } from './math/generator';
 import { loadRemoteCircuit, type RemoteCircuit } from './math/remotePresets';
-import {
-  buildTrackJsonObject,
-  formatTrackJson,
-  toTrackSlug,
-} from './math/serialization';
+import { buildTrackJsonObject, formatMegabytes, formatTrackJson, toTrackSlug } from './math/serialization';
 import { processFreehandStroke } from './math/smoothing';
 import { computeTrackStats } from './math/telemetry';
 import { dist, len, normalize, scale } from './math/vector';
@@ -78,44 +88,35 @@ export const App: React.FC = () => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [snapToGrid, setSnapToGrid] = useState(false);
 
-  const [rightPanelOpen, setRightPanelOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  // Desktop starts with the properties panel visible, phones and tablets do
+  // not — and the last explicit choice wins on later visits.
+  const initialPanelOpen = typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+  const [rightPanelOpen, setRightPanelOpen] = usePersistentState<boolean>(
+    STORAGE_KEYS.panelOpen,
+    initialPanelOpen,
+    reviveBoolean
   );
 
-  const [sampling, setSampling] = useState<SamplingConfig>({
-    mode: 'step',
-    stepMeters: 20,
-    targetCount: 300,
-    addClosingPoint: true,
-  });
+  // Canvas preferences survive a reload; they describe the user's workspace.
+  const [sampling, setSampling] = usePersistentState<SamplingConfig>(
+    STORAGE_KEYS.sampling,
+    DEFAULT_SAMPLING,
+    reviveSampling
+  );
 
-  const [overlays, setOverlays] = useState<CanvasOverlayOptions>({
-    showSamplePoints: false,
-    showDirectionArrows: true,
-    showKerbs: true,
-    showNodes: true,
-    showGrid: true,
-    trackWidthMeters: 14,
-  });
+  const [overlays, setOverlays] = usePersistentState<CanvasOverlayOptions>(
+    STORAGE_KEYS.overlays,
+    DEFAULT_OVERLAYS,
+    reviveOverlays
+  );
 
-  const [freehandConfig, setFreehandConfig] = useState<FreehandConfig>({
-    rdpEpsilon: 14,
-    chaikinIterations: 2,
-    smoothHandles: true,
-    autoClose: true,
-  });
+  const [freehandConfig, setFreehandConfig] = useState<FreehandConfig>(DEFAULT_FREEHAND);
 
   // Keep last raw freehand stroke temporarily so user can tune RDP/Chaikin sliders live!
   const recentFreehandRef = useRef<{ raw: Vec2[]; closed: boolean } | null>(null);
   const [hasRecentFreehand, setHasRecentFreehand] = useState(false);
 
-  const [generatorConfig, setGeneratorConfig] = useState<GeneratorConfig>({
-    turns: 14,
-    complexity: 0.55,
-    targetLength: 5200,
-    seed: 2026,
-    style: 'gp',
-  });
+  const [generatorConfig, setGeneratorConfig] = useState<GeneratorConfig>(DEFAULT_GENERATOR);
 
   // Reference image overlay
   const [referenceImage, setReferenceImage] = useState<ReferenceImage | null>(null);
@@ -143,7 +144,7 @@ export const App: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = 0;
-    }, 2400);
+    }, TIMING.toastMs);
   }, []);
 
   useEffect(() => {
@@ -307,11 +308,7 @@ export const App: React.FC = () => {
     (preset: SavedPreset) => {
       clearRecentFreehand();
       setSelectedNodeId(null);
-      const nextNodes = preset.nodes.map((node) => ({
-        ...node,
-        handleIn: { ...node.handleIn },
-        handleOut: { ...node.handleOut },
-      }));
+      const nextNodes = cloneNodes(preset.nodes);
       history.push({
         nodes: nextNodes,
         closed: preset.closed,
@@ -338,8 +335,13 @@ export const App: React.FC = () => {
       closed: doc.closed,
       lengthMeters: stats.lengthMeters,
     });
+
     if (result === 'skipped') {
       notify(t('toast.presetEmpty'), 'warn');
+      return;
+    }
+    if (result === 'storageFull') {
+      notify(t('err.storageFull'), 'warn');
       return;
     }
     notify(
@@ -533,20 +535,19 @@ export const App: React.FC = () => {
 
   const handleChangeFreehandConfig = useCallback(
     (patch: Partial<FreehandConfig>) => {
-      setFreehandConfig((prev) => {
-        const next = { ...prev, ...patch };
-        const recent = recentFreehandRef.current;
-        if (recent) {
-          const rebuilt = processFreehandStroke(recent.raw, recent.closed, next);
-          if (rebuilt.length >= 2) {
-            const rebased = rebaseNodesToOrigin(rebuilt).nodes;
-            history.replace((curr) => ({ ...curr, nodes: rebased, closed: recent.closed }));
-          }
-        }
-        return next;
-      });
+      const next = { ...freehandConfig, ...patch };
+      setFreehandConfig(next);
+
+      // Re-run the pipeline on the last stroke so the sliders act as a live
+      // preview. Kept outside the state updater: updaters must stay pure.
+      const recent = recentFreehandRef.current;
+      if (!recent) return;
+      const rebuilt = processFreehandStroke(recent.raw, recent.closed, next);
+      if (rebuilt.length < 2) return;
+      const rebased = rebaseNodesToOrigin(rebuilt).nodes;
+      history.replace((current) => ({ ...current, nodes: rebased, closed: recent.closed }));
     },
-    [history]
+    [freehandConfig, history]
   );
 
   // Procedural Track Generator
@@ -590,6 +591,21 @@ export const App: React.FC = () => {
   // Reference Image loader
   const loadReferenceImageFile = useCallback(
     (file: File, viewportMetersWidth?: number, centerWorld?: Vec2) => {
+      if (!file.type.startsWith('image/')) {
+        notify(t('toast.referenceError'), 'warn');
+        return;
+      }
+      if (file.size > DOCUMENT_LIMITS.maxImportBytes) {
+        notify(
+          t('err.importTooLarge', {
+            limit: formatMegabytes(DOCUMENT_LIMITS.maxImportBytes),
+            size: formatMegabytes(file.size),
+          }),
+          'warn'
+        );
+        return;
+      }
+
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
@@ -662,55 +678,40 @@ export const App: React.FC = () => {
 
   // JSON Copy / Download / Import
   const handleCopyJson = useCallback(async (): Promise<boolean> => {
-    try {
-      await navigator.clipboard.writeText(jsonString);
+    if (await copyTextToClipboard(jsonString)) {
       notify(t('toast.copied'), 'success');
       return true;
-    } catch {
-      // Fallback textarea copy for restricted iframe contexts
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = jsonString;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        notify(t('toast.copied'), 'success');
-        return true;
-      } catch {
-        notify(t('toast.copyError'), 'warn');
-        return false;
-      }
     }
+    notify(t('toast.copyError'), 'warn');
+    return false;
   }, [jsonString, notify]);
 
   const handleDownloadJson = useCallback(() => {
-    const slug = toTrackSlug(doc.metadata.name);
-    const filename = `${slug}.json`;
-    const blob = new Blob([jsonString + '\n'], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const filename = `${toTrackSlug(doc.metadata.name)}.json`;
+    downloadTextFile(filename, `${jsonString}\n`);
     notify(t('toast.fileSaved', { name: filename }), 'success');
   }, [doc.metadata.name, jsonString, notify]);
 
-  const handleDropJsonFile = useCallback((file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImportInitialText(reader.result);
-        setImportModalOpen(true);
+  const handleDropJsonFile = useCallback(
+    async (file: File) => {
+      const result = await readTextFile(file);
+      if (!result.ok) {
+        notify(
+          result.reason === 'tooLarge'
+            ? t('err.importTooLarge', {
+                limit: formatMegabytes(DOCUMENT_LIMITS.maxImportBytes),
+                size: formatMegabytes(file.size),
+              })
+            : t('toast.importUnreadable'),
+          'warn'
+        );
+        return;
       }
-    };
-    reader.readAsText(file);
-  }, []);
+      setImportInitialText(result.text);
+      setImportModalOpen(true);
+    },
+    [notify]
+  );
 
   const handleConfirmImport = useCallback(
     (payload: {
@@ -734,125 +735,145 @@ export const App: React.FC = () => {
     [clearRecentFreehand, history, notify]
   );
 
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const isEditable = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-    };
+  // ── Stable handlers ──────────────────────────────────────────────────────
+  // Every handler passed to a memoised child is created once, so the top bar
+  // and the side panels do not re-render on each frame of a live drag.
+  const handleUndo = useCallback(() => {
+    clearRecentFreehand();
+    setLiveNodes(null);
+    history.undo();
+  }, [clearRecentFreehand, history]);
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (importModalOpen || shortcutsOpen) return;
-      const mod = e.ctrlKey || e.metaKey;
+  const handleRedo = useCallback(() => {
+    clearRecentFreehand();
+    setLiveNodes(null);
+    history.redo();
+  }, [clearRecentFreehand, history]);
 
-      // Undo / Redo works anytime outside text editing (supports EN & RU/UA layouts via e.code)
-      if (mod && !isEditable(e.target)) {
-        const key = e.key.toLowerCase();
-        const isZ = key === 'z' || e.code === 'KeyZ';
-        const isY = key === 'y' || e.code === 'KeyY';
-        if (isZ && !e.shiftKey) {
-          e.preventDefault();
-          clearRecentFreehand();
-          setLiveNodes(null);
-          history.undo();
-          return;
-        }
-        if ((isZ && e.shiftKey) || isY) {
-          e.preventDefault();
-          clearRecentFreehand();
-          setLiveNodes(null);
-          history.redo();
-          return;
-        }
-      }
+  const handleToggleSnap = useCallback(() => {
+    setSnapToGrid((enabled) => {
+      notify(t(enabled ? 'toast.snapOff' : 'toast.snapOn'), 'info');
+      return !enabled;
+    });
+  }, [notify, t]);
 
-      if (isEditable(e.target) || mod || e.altKey) return;
+  const handleChangeOverlays = useCallback((patch: Partial<CanvasOverlayOptions>) => {
+    setOverlays((prev) => ({ ...prev, ...patch }));
+  }, []);
 
-      const key = e.key.toLowerCase();
-      if (key === 'p' || e.code === 'KeyP') {
-        e.preventDefault();
-        handleSelectTool('pen');
-      } else if (key === 'f' || e.code === 'KeyF') {
-        e.preventDefault();
-        handleSelectTool('freehand', true);
-      } else if (key === 'v' || e.code === 'KeyV') {
-        e.preventDefault();
-        handleSelectTool('edit');
-      } else if (key === 'h' || e.code === 'KeyH') {
-        e.preventDefault();
-        canvasRef.current?.fitToTrack();
-      } else if (key === 'g' || e.code === 'KeyG') {
-        e.preventDefault();
-        setSnapToGrid((s) => {
-          notify(t(!s ? 'toast.snapOn' : 'toast.snapOff'), 'info');
-          return !s;
-        });
-      } else if (key === 'r' || e.code === 'KeyR') {
-        e.preventDefault();
-        handleReverseTrack();
-      } else if (e.key === '?') {
-        e.preventDefault();
-        setShortcutsOpen(true);
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (tool === 'edit' && selectedNodeId) {
-          e.preventDefault();
-          handleDeleteNode(selectedNodeId);
-        } else if (tool === 'pen' && !doc.closed && doc.nodes.length > 0) {
-          e.preventDefault();
-          handlePopLastNode();
-        } else if (tool === 'pen' && doc.closed && selectedNodeId) {
-          e.preventDefault();
-          handleDeleteNode(selectedNodeId);
-        }
-      } else if (e.key === 'Escape') {
-        if (calibration.active) {
-          setCalibration((c) => ({ ...c, active: false, pointA: null, pointB: null }));
-        } else if (isMovingReference) {
-          setIsMovingReference(false);
-        } else if (selectedNodeId) {
-          setSelectedNodeId(null);
-        } else if (activeDrawer) {
-          setActiveDrawer(null);
-        }
-      } else if (
-        tool === 'edit' &&
-        selectedNodeId &&
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
-      ) {
-        const idx = doc.nodes.findIndex((n) => n.id === selectedNodeId);
-        if (idx > 0) {
-          e.preventDefault();
-          const step = e.shiftKey ? 10 : 1;
-          const node = doc.nodes[idx];
-          const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
-          const dy = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
-          handleUpdateNodeCoords(node.id, node.x + dx, node.y + dy);
-        }
-      }
-    };
+  const handleChangeSampling = useCallback((patch: Partial<SamplingConfig>) => {
+    setSampling((prev) => ({ ...prev, ...patch }));
+  }, []);
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    activeDrawer,
-    calibration.active,
-    clearRecentFreehand,
-    doc.closed,
-    doc.nodes,
-    handleDeleteNode,
-    handlePopLastNode,
-    handleReverseTrack,
-    handleSelectTool,
-    handleUpdateNodeCoords,
-    history,
-    importModalOpen,
-    isMovingReference,
-    notify,
-    selectedNodeId,
-    shortcutsOpen,
-    tool,
-  ]);
+  const handleChangeTrackWidth = useCallback((trackWidthMeters: number) => {
+    setOverlays((prev) => ({ ...prev, trackWidthMeters }));
+  }, []);
+
+  const handleChangeGeneratorConfig = useCallback((patch: Partial<GeneratorConfig>) => {
+    setGeneratorConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleFitCamera = useCallback(() => {
+    canvasRef.current?.fitToTrack();
+  }, []);
+
+  const handleOpenImport = useCallback(() => {
+    setImportInitialText('');
+    setImportModalOpen(true);
+  }, []);
+
+  const handleCloseImport = useCallback(() => setImportModalOpen(false), []);
+  const handleOpenShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const handleCloseShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  const handleToggleRightPanel = useCallback(() => setRightPanelOpen((open) => !open), []);
+
+  const handleUpdateReference = useCallback((patch: Partial<ReferenceImage>) => {
+    setReferenceImage((prev) => (prev ? { ...prev, ...patch } : null));
+  }, []);
+
+  const handleMoveReferencePosition = useCallback((x: number, y: number) => {
+    setReferenceImage((prev) => (prev ? { ...prev, x, y } : null));
+  }, []);
+
+  const handleUploadReference = useCallback(
+    (file: File) => loadReferenceImageFile(file),
+    [loadReferenceImageFile]
+  );
+
+  const handleToggleMoveReference = useCallback(() => setIsMovingReference((on) => !on), []);
+
+  const handleStartCalibration = useCallback(() => {
+    setIsMovingReference(false);
+    setCalibration((prev) => ({ ...prev, active: true, pointA: null, pointB: null }));
+  }, []);
+
+  const handleCancelCalibration = useCallback(() => {
+    setCalibration((prev) => ({ ...prev, active: false, pointA: null, pointB: null }));
+  }, []);
+
+  const handleChangeCalibrationMeters = useCallback((knownMeters: number) => {
+    setCalibration((prev) => ({ ...prev, knownMeters }));
+  }, []);
+
+  // ── Keyboard shortcuts ───────────────────────────────────────────────────
+  const handleDeleteShortcut = useCallback((): boolean => {
+    if (tool === 'edit' && selectedNodeId) {
+      handleDeleteNode(selectedNodeId);
+      return true;
+    }
+    if (tool === 'pen' && !doc.closed && doc.nodes.length > 0) {
+      handlePopLastNode();
+      return true;
+    }
+    if (tool === 'pen' && doc.closed && selectedNodeId) {
+      handleDeleteNode(selectedNodeId);
+      return true;
+    }
+    return false;
+  }, [doc.closed, doc.nodes.length, handleDeleteNode, handlePopLastNode, selectedNodeId, tool]);
+
+  const handleEscapeShortcut = useCallback(() => {
+    if (calibration.active) {
+      setCalibration((prev) => ({ ...prev, active: false, pointA: null, pointB: null }));
+      return;
+    }
+    if (isMovingReference) {
+      setIsMovingReference(false);
+      return;
+    }
+    if (selectedNodeId) {
+      setSelectedNodeId(null);
+      return;
+    }
+    if (activeDrawer) setActiveDrawer(null);
+  }, [activeDrawer, calibration.active, isMovingReference, selectedNodeId]);
+
+  const handleNudgeSelection = useCallback(
+    (dx: number, dy: number): boolean => {
+      if (tool !== 'edit' || !selectedNodeId) return false;
+      const index = doc.nodes.findIndex((node) => node.id === selectedNodeId);
+      if (index <= 0) return false; // node[0] is pinned to the origin
+      const node = doc.nodes[index];
+      handleUpdateNodeCoords(node.id, node.x + dx, node.y + dy);
+      return true;
+    },
+    [doc.nodes, handleUpdateNodeCoords, selectedNodeId, tool]
+  );
+
+  useEditorShortcuts(!importModalOpen && !shortcutsOpen, {
+    undo: handleUndo,
+    redo: handleRedo,
+    selectPen: () => handleSelectTool('pen'),
+    selectFreehand: () => handleSelectTool('freehand', true),
+    selectNodes: () => handleSelectTool('edit'),
+    fitCamera: handleFitCamera,
+    toggleSnap: handleToggleSnap,
+    reverseTrack: handleReverseTrack,
+    showShortcuts: handleOpenShortcuts,
+    deleteSelection: handleDeleteShortcut,
+    escape: handleEscapeShortcut,
+    nudgeSelection: handleNudgeSelection,
+  });
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0b0e14] text-slate-100">
@@ -860,42 +881,26 @@ export const App: React.FC = () => {
         trackName={doc.metadata.name}
         canUndo={history.canUndo}
         canRedo={history.canRedo}
-        onUndo={() => {
-          clearRecentFreehand();
-          setLiveNodes(null);
-          history.undo();
-        }}
-        onRedo={() => {
-          clearRecentFreehand();
-          setLiveNodes(null);
-          history.redo();
-        }}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         onReverse={handleReverseTrack}
         snapToGrid={snapToGrid}
-        onToggleSnap={() => {
-          setSnapToGrid((s) => {
-            notify(t(!s ? 'toast.snapOn' : 'toast.snapOff'), 'info');
-            return !s;
-          });
-        }}
+        onToggleSnap={handleToggleSnap}
         overlays={overlays}
-        onChangeOverlays={(patch) => setOverlays((prev) => ({ ...prev, ...patch }))}
-        onFitCamera={() => canvasRef.current?.fitToTrack()}
+        onChangeOverlays={handleChangeOverlays}
+        onFitCamera={handleFitCamera}
         onNewTrack={handleNewTrack}
         savedPresets={savedPresets}
         onLoadSavedPreset={handleLoadSavedPreset}
         onSavePreset={handleSavePreset}
         onDeleteSavedPreset={handleDeletePreset}
         onLoadRemoteCircuit={handleLoadRemoteCircuit}
-        onOpenImport={() => {
-          setImportInitialText('');
-          setImportModalOpen(true);
-        }}
+        onOpenImport={handleOpenImport}
         onDownloadJson={handleDownloadJson}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenShortcuts={handleOpenShortcuts}
         hasPoints={doc.nodes.length > 0}
         rightPanelOpen={rightPanelOpen}
-        onToggleRightPanel={() => setRightPanelOpen((o) => !o)}
+        onToggleRightPanel={handleToggleRightPanel}
       />
 
       <main className="relative flex flex-1 min-h-0 w-full overflow-hidden">
@@ -921,33 +926,22 @@ export const App: React.FC = () => {
           onChangeFreehandConfig={handleChangeFreehandConfig}
           hasRecentFreehandStroke={hasRecentFreehand}
           generatorConfig={generatorConfig}
-          onChangeGeneratorConfig={(patch) =>
-            setGeneratorConfig((prev) => ({ ...prev, ...patch }))
-          }
+          onChangeGeneratorConfig={handleChangeGeneratorConfig}
           onGenerateTrack={handleGenerateTrack}
           savedPresets={savedPresets}
           onLoadSavedPreset={handleLoadSavedPreset}
           onSavePreset={handleSavePreset}
           onDeleteSavedPreset={handleDeletePreset}
           referenceImage={referenceImage}
-          onUploadReferenceFile={(file) => loadReferenceImageFile(file)}
-          onUpdateReference={(patch) =>
-            setReferenceImage((prev) => (prev ? { ...prev, ...patch } : null))
-          }
+          onUploadReferenceFile={handleUploadReference}
+          onUpdateReference={handleUpdateReference}
           onRemoveReference={handleRemoveReference}
           isMovingReference={isMovingReference}
-          onToggleMoveReference={() => setIsMovingReference((m) => !m)}
+          onToggleMoveReference={handleToggleMoveReference}
           calibration={calibration}
-          onStartCalibration={() => {
-            setIsMovingReference(false);
-            setCalibration((c) => ({ ...c, active: true, pointA: null, pointB: null }));
-          }}
-          onCancelCalibration={() =>
-            setCalibration((c) => ({ ...c, active: false, pointA: null, pointB: null }))
-          }
-          onChangeCalibrationMeters={(knownMeters) =>
-            setCalibration((c) => ({ ...c, knownMeters }))
-          }
+          onStartCalibration={handleStartCalibration}
+          onCancelCalibration={handleCancelCalibration}
+          onChangeCalibrationMeters={handleChangeCalibrationMeters}
           onApplyCalibration={handleApplyCalibration}
         />
 
@@ -967,9 +961,7 @@ export const App: React.FC = () => {
           freehandConfig={freehandConfig}
           referenceImage={referenceImage}
           isMovingReference={isMovingReference}
-          onUpdateReferencePos={(x, y) =>
-            setReferenceImage((prev) => (prev ? { ...prev, x, y } : null))
-          }
+          onUpdateReferencePos={handleMoveReferencePosition}
           onShiftReference={handleShiftReference}
           calibration={calibration}
           onCalibrationPoint={handleCalibrationPoint}
@@ -989,20 +981,15 @@ export const App: React.FC = () => {
           closed={doc.closed}
           onToggleClosed={handleToggleClosed}
           sampling={sampling}
-          onChangeSampling={(patch) => setSampling((prev) => ({ ...prev, ...patch }))}
+          onChangeSampling={handleChangeSampling}
           trackWidthMeters={overlays.trackWidthMeters}
-          onChangeTrackWidth={(w) =>
-            setOverlays((prev) => ({ ...prev, trackWidthMeters: w }))
-          }
+          onChangeTrackWidth={handleChangeTrackWidth}
           stats={stats}
           trackJson={trackJson}
           jsonString={jsonString}
           onCopyJson={handleCopyJson}
           onDownloadJson={handleDownloadJson}
-          onOpenImport={() => {
-            setImportInitialText('');
-            setImportModalOpen(true);
-          }}
+          onOpenImport={handleOpenImport}
           canClose={doc.nodes.length >= 3}
         />
       </main>
@@ -1010,13 +997,13 @@ export const App: React.FC = () => {
       <ImportModal
         open={importModalOpen}
         initialText={importInitialText}
-        onClose={() => setImportModalOpen(false)}
+        onClose={handleCloseImport}
         onConfirmImport={handleConfirmImport}
       />
 
       <ShortcutsModal
         open={shortcutsOpen}
-        onClose={() => setShortcutsOpen(false)}
+        onClose={handleCloseShortcuts}
       />
 
       <Toast toast={toast} />

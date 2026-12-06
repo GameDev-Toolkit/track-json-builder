@@ -29,6 +29,8 @@ import {
   rebaseNodesToOrigin,
   sampleTrackWorld,
 } from '../math/bezier';
+import { CAMERA_LIMITS } from '../config';
+import { isEditableElement } from '../lib/dom';
 import { processFreehandStroke } from '../math/smoothing';
 import { findSelfIntersections } from '../math/telemetry';
 import {
@@ -106,8 +108,6 @@ const NODE_HIT_RADIUS_PX = 11;
 const HANDLE_HIT_RADIUS_PX = 10;
 const SEGMENT_HIT_RADIUS_PX = 10;
 const CLOSE_LOOP_RADIUS_PX = 16;
-const MIN_ZOOM = 0.03;
-const MAX_ZOOM = 30;
 
 function pickNiceScaleBar(zoom: number): { meters: number; px: number; label: string } {
   const candidates = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
@@ -240,7 +240,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, CAMERA_LIMITS.maxDevicePixelRatio);
       const { width, height } = sizeRef.current;
       if (width <= 0 || height <= 0) return;
 
@@ -377,7 +377,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
         const cam = cameraRef.current;
         cameraRef.current = {
           ...cam,
-          zoom: clamp(cam.zoom * factor, MIN_ZOOM, MAX_ZOOM),
+          zoom: clamp(cam.zoom * factor, CAMERA_LIMITS.minZoom, CAMERA_LIMITS.maxZoom),
         };
         scheduleDraw();
         scheduleHudUpdate();
@@ -461,7 +461,7 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
         const beforeWorld = screenToWorld({ x: sx, y: sy }, cam, width, height);
         const delta = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0016;
         const factor = Math.exp(clamp(delta, -0.45, 0.45));
-        const nextZoom = clamp(cam.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+        const nextZoom = clamp(cam.zoom * factor, CAMERA_LIMITS.minZoom, CAMERA_LIMITS.maxZoom);
 
         // Keep world point under cursor fixed
         const nextCam: CameraState = {
@@ -481,14 +481,8 @@ export const TrackCanvas = forwardRef<TrackCanvasHandle, TrackCanvasProps>(
 
     // Spacebar pan listener
     useEffect(() => {
-      const isEditableTarget = (target: EventTarget | null) => {
-        if (!(target instanceof HTMLElement)) return false;
-        const tag = target.tagName;
-        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-      };
-
       const onKeyDown = (e: KeyboardEvent) => {
-        if (e.code === 'Space' && !e.repeat && !isEditableTarget(e.target)) {
+        if (e.code === 'Space' && !e.repeat && !isEditableElement(e.target)) {
           e.preventDefault();
           spaceHeldRef.current = true;
           setSpaceHeld(true);

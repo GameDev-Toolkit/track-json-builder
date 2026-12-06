@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
+import { isStorageAvailable } from '../lib/storage';
 import {
   INDEX_TTL_MS,
   fetchCircuitIndex,
@@ -25,22 +26,24 @@ interface UseRemoteCircuitsResult {
  * - network errors fall back to stale cache, so the editor keeps working offline
  */
 export function useRemoteCircuits(): UseRemoteCircuitsResult {
-  const [circuits, setCircuits] = useState<RemoteCircuit[]>(() => {
-    const cached = readCachedIndex();
-    return cached ? sortRemoteCircuits(cached.circuits) : [];
-  });
+  // The cache is read once during the first render instead of three times.
+  const [initial] = useState(() => readCachedIndex());
+
+  const [circuits, setCircuits] = useState<RemoteCircuit[]>(() =>
+    initial ? sortRemoteCircuits(initial.circuits) : []
+  );
   const [status, setStatus] = useState<RemoteCatalogStatus>(() =>
-    readCachedIndex() ? 'ready' : 'loading'
+    initial ? 'ready' : 'loading'
   );
   const [error, setError] = useState<string | null>(null);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(() => {
-    const cached = readCachedIndex();
-    return cached ? cached.fetchedAt : null;
-  });
+  const [updatedAt, setUpdatedAt] = useState<number | null>(() => initial?.fetchedAt ?? null);
 
   const inFlightRef = useRef(false);
   const lastFailureRef = useRef(0);
   const mountedRef = useRef(true);
+  // Without storage the catalog still works, it just cannot be cached.
+  // Probed lazily inside the loader so no side effect runs during render.
+  const cacheableRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -56,7 +59,8 @@ export function useRemoteCircuits(): UseRemoteCircuitsResult {
     if (!force && Date.now() - lastFailureRef.current < 2 * 60 * 1000) return;
     inFlightRef.current = true;
 
-    const cached = readCachedIndex();
+    if (cacheableRef.current === null) cacheableRef.current = isStorageAvailable();
+    const cached = cacheableRef.current ? readCachedIndex() : null;
     const cacheFresh = Boolean(cached && Date.now() - cached.fetchedAt < INDEX_TTL_MS);
     if (!force && cacheFresh && cached) {
       setCircuits(sortRemoteCircuits(cached.circuits));
