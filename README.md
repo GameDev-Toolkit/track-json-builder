@@ -1,6 +1,6 @@
 <h1 align="center">
   <a href="https://gamedev-toolkit.github.io/track-json-builder/">
-    <img src="assets/banner.svg" width="100%" alt="Track JSON Builder — a browser CAD editor for racing circuits" />
+    <img src="assets/banner.svg?v=2" width="100%" alt="Track JSON Builder — a browser CAD editor for racing circuits" />
   </a>
 </h1>
 
