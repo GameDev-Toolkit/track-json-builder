@@ -1,158 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
   <title id="title">Track JSON Builder</title>
-  <desc id="desc">Dark CAD-styled banner: the project wordmark, a subtitle, feature chips and a rendered circuit outline with a start/finish gate.</desc>
+  <desc id="desc">Minimal monochrome badge: a circuit glyph enclosed in curly braces, a divider, the TRACK JSON / BUILDER wordmark and a .json chip.</desc>
 
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b0e14" />
-      <stop offset="0.55" stop-color="#0e1420" />
-      <stop offset="1" stop-color="#0b0e14" />
-    </linearGradient>
+  <!-- Canvas + card -->
+  <rect width="1200" height="300" fill="#0b0d10" />
+  <rect x="16" y="16" width="1168" height="268" rx="16" fill="#101318" stroke="#252a32" stroke-width="1.5" />
 
-    <radialGradient id="glow" cx="0.78" cy="0.42" r="0.55">
-      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.16" />
-      <stop offset="0.6" stop-color="#38bdf8" stop-opacity="0.04" />
-      <stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
-    </radialGradient>
-
-    <radialGradient id="glowLeft" cx="0.12" cy="0.15" r="0.5">
-      <stop offset="0" stop-color="#10b981" stop-opacity="0.10" />
-      <stop offset="1" stop-color="#10b981" stop-opacity="0" />
-    </radialGradient>
-
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#94a3b8" stroke-opacity="0.055" stroke-width="1" />
-    </pattern>
-
-    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#f1f5f9" />
-      <stop offset="1" stop-color="#cbd5e1" />
-    </linearGradient>
-
-    <clipPath id="kerbA">
-      <circle cx="1163" cy="133" r="44" />
-    </clipPath>
-    <clipPath id="kerbB">
-      <circle cx="941" cy="249" r="42" />
-    </clipPath>
-
-    <filter id="trackGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="7" result="blur" />
-      <feMerge>
-        <feMergeNode in="blur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-  </defs>
-
-  <!-- Background -->
-  <rect width="1280" height="340" fill="url(#bg)" />
-  <rect width="1280" height="340" fill="url(#grid)" />
-  <rect width="1280" height="340" fill="url(#glow)" />
-  <rect width="1280" height="340" fill="url(#glowLeft)" />
-
-  <!-- Frame -->
-  <rect x="0.5" y="0.5" width="1279" height="339" fill="none" stroke="#1e293b" stroke-opacity="0.9" />
-
-  <!-- Brand mark -->
-  <g transform="translate(56, 68)">
-    <rect width="64" height="64" rx="16" fill="#0f1623" stroke="#243246" />
-    <path d="M20 46C15 34 22 20 36 20c10 0 14 8 8 14-4 4-2 12 6 12" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
-    <circle cx="20" cy="46" r="5" fill="#10b981" />
+  <!-- Brackets -->
+  <g fill="none" stroke="#7f8895" stroke-width="6.5" stroke-linecap="round">
+    <path d="M140 88 C126 88 126 100 126 110 C126 124 126 132 112 150 C126 168 126 176 126 190 C126 200 126 212 140 212" />
+    <path d="M336 88 C350 88 350 100 350 110 C350 124 350 132 364 150 C350 168 350 176 350 190 C350 200 350 212 336 212" />
   </g>
+
+  <!-- Circuit glyph: straight start/finish edge, one hump, four edit nodes -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M168 182 L284 182 C312 182 328 166 326 142 C324 120 306 108 284 112 C264 116 254 132 236 134 C214 136 204 118 186 116 C164 113 148 126 148 150 C148 166 154 176 168 182 Z"
+      stroke="#f4f6f8" stroke-width="9" />
+  </g>
+
+  <g stroke="#0b0d10" stroke-width="3">
+    <circle cx="284" cy="182" r="7" fill="#f4f6f8" />
+    <circle cx="326" cy="142" r="7" fill="#f4f6f8" />
+    <circle cx="236" cy="134" r="7" fill="#f4f6f8" />
+    <circle cx="186" cy="116" r="7" fill="#f4f6f8" />
+  </g>
+  <circle cx="168" cy="182" r="7.5" fill="#e5484d" />
+
+  <!-- Divider -->
+  <rect x="430" y="84" width="1.5" height="132" fill="#252a32" />
 
   <!-- Wordmark -->
-  <text x="144" y="104" font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-0.6" fill="url(#wordmark)">Track JSON Builder</text>
-
-  <!-- Subtitle -->
-  <text x="145" y="136" font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="15.5" fill="#94a3b8">Browser CAD for racing circuits — Bezier pen, freehand, generator, strict JSON</text>
-
-  <!-- Feature chips -->
-  <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#cbd5e1">
-    <g>
-      <rect x="145" y="160" width="88" height="26" rx="7" fill="#111a28" stroke="#243246" />
-      <text x="157" y="177">Bezier pen</text>
-    </g>
-    <g>
-      <rect x="243" y="160" width="80" height="26" rx="7" fill="#111a28" stroke="#243246" />
-      <text x="255" y="177">Freehand</text>
-    </g>
-    <g>
-      <rect x="333" y="160" width="84" height="26" rx="7" fill="#111a28" stroke="#243246" />
-      <text x="345" y="177">Generator</text>
-    </g>
-    <g>
-      <rect x="427" y="160" width="112" height="26" rx="7" fill="#111a28" stroke="#243246" />
-      <text x="439" y="177">GitHub catalog</text>
-    </g>
-    <g>
-      <rect x="549" y="160" width="110" height="26" rx="7" fill="#111a28" stroke="#243246" />
-      <text x="561" y="177">5 languages</text>
-    </g>
+  <g font-family="'Space Grotesk', 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+    <text x="478" y="134" font-size="50" font-weight="700" letter-spacing="3.4" fill="#f4f6f8">TRACK JSON</text>
+    <text x="478" y="192" font-size="50" font-weight="500" letter-spacing="3.4" fill="#8b94a1">BUILDER</text>
   </g>
 
-  <!-- Export contract -->
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13">
-    <text x="145" y="232" fill="#475569" letter-spacing="0.08em" font-size="10.5">STRICT EXPORT</text>
-    <text x="145" y="256" fill="#64748b">points[0]<tspan fill="#94a3b8"> = </tspan><tspan fill="#38bdf8">{ x: 0.0, y: 0.0 }</tspan></text>
-    <text x="145" y="278" fill="#475569" font-size="11.5">2 decimals · meters · loop flag preserved</text>
+  <!-- JSON chip -->
+  <g transform="translate(736 151)">
+    <rect width="126" height="46" rx="9" fill="#0d1014" stroke="#252a32" stroke-width="1.5" />
+    <text x="20" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" font-weight="600" fill="#4f9cf9">.json</text>
   </g>
 
-  <!-- Circuit artwork -->
-  <g filter="url(#trackGlow)">
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z"
-      fill="none" stroke="#0a1020" stroke-width="48" stroke-opacity="0.8" />
-  </g>
-
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#475569" stroke-opacity="0.5" stroke-width="40" />
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#2a3242" stroke-width="33" />
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#333d51" stroke-width="19" />
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#e2e8f0" stroke-opacity="0.5" stroke-width="1.8" stroke-dasharray="9 9" />
-  </g>
-
-  <!-- Apex kerbs: red/white stripes revealed through small circular windows -->
-  <g clip-path="url(#kerbA)" fill="none">
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#f1f5f9" stroke-opacity="0.82" stroke-width="36" />
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#dc2626" stroke-opacity="0.85" stroke-width="36" stroke-dasharray="11 11" />
-  </g>
-
-  <g clip-path="url(#kerbB)" fill="none">
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#f1f5f9" stroke-opacity="0.82" stroke-width="36" />
-    <path d="M850 205 C848 160 872 122 918 116 C962 110 990 132 1030 132 C1072 132 1090 104 1132 104 C1176 104 1206 142 1204 184 C1202 228 1166 258 1118 258 C1070 258 1046 226 1006 226 C962 226 944 256 898 252 C862 249 852 230 850 205 Z" stroke="#dc2626" stroke-opacity="0.85" stroke-width="36" stroke-dasharray="11 11" />
-  </g>
-
-  <!-- Direction chevrons -->
-  <g fill="#38bdf8" fill-opacity="0.92">
-    <path d="M-6 -5 L6 0 L-6 5 Z" transform="translate(1006 131) rotate(-4)" />
-    <path d="M-6 -5 L6 0 L-6 5 Z" transform="translate(1199 214) rotate(84)" />
-    <path d="M-6 -5 L6 0 L-6 5 Z" transform="translate(952 244) rotate(168)" />
-  </g>
-
-  <!-- Start / finish checker across the track -->
-  <g transform="translate(850 205) rotate(1)">
-    <rect x="-17" y="-6" width="34" height="12" fill="#0b0e14" stroke="#e2e8f0" stroke-opacity="0.6" stroke-width="0.8" />
-    <g fill="#e2e8f0">
-      <rect x="-16.5" y="-5.5" width="5.6" height="5.6" />
-      <rect x="-5.3" y="-5.5" width="5.6" height="5.6" />
-      <rect x="5.9" y="-5.5" width="5.6" height="5.6" />
-      <rect x="-10.9" y="0.1" width="5.6" height="5.6" />
-      <rect x="0.3" y="0.1" width="5.6" height="5.6" />
-      <rect x="11.5" y="0.1" width="5.6" height="5.6" />
-    </g>
-  </g>
-
-  <!-- Editable nodes -->
-  <g stroke="#0b0e14" stroke-width="2.5">
-    <circle cx="918" cy="116" r="5" fill="#38bdf8" />
-    <circle cx="1132" cy="104" r="5" fill="#38bdf8" />
-    <circle cx="1204" cy="184" r="5" fill="#38bdf8" />
-    <circle cx="1006" cy="226" r="5" fill="#38bdf8" />
-  </g>
-
-  <!-- Telemetry chip -->
-  <g transform="translate(1010 286)">
-    <rect width="182" height="32" rx="8" fill="#0d1421" stroke="#243246" />
-    <text x="14" y="21" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#64748b">LAP<tspan fill="#e2e8f0" dx="7">5 200 m</tspan><tspan fill="#38bdf8" dx="12">R 28 m</tspan></text>
-  </g>
+  <!-- Tagline -->
+  <text x="480" y="230" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" letter-spacing="2.6" fill="#6f7885">2D CIRCUIT CAD · JSON IN / JSON OUT</text>
 </svg>
